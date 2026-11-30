@@ -308,6 +308,7 @@ try {
     R2_SECRET_ACCESS_KEY: secret,
     LOCAL_S3_ORIGIN: s3,
     MAIL_FROM: 'signin@example.test',
+    CLOUD_ADMIN_EMAIL: 'cloud-owner-' + http + '@example.test',
     ALERT_EMAIL: 'ops@example.test',
   }
   const configFile = join(tmp, 'wrangler.json')
@@ -371,6 +372,8 @@ try {
           E2E_MAIL_SPOOL: spool,
           E2E_APP_URL: app,
           E2E_STORAGE_ORIGIN: s3,
+          E2E_USER_OWNER_PASSWORD: randomBytes(24).toString('base64url'),
+          E2E_USER_SENDER_PASSWORD: randomBytes(24).toString('base64url'),
           E2E_SECRET_CLOUD_LINK_PASSWORD: randomBytes(24).toString('base64url'),
           NO_PROXY: noProxy,
           no_proxy: noProxy,

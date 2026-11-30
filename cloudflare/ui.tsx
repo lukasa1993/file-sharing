@@ -1,0 +1,608 @@
+/** @jsxImportSource remix/component */
+import { renderToString } from 'remix/component/server'
+import {
+  appShell,
+  authLayout,
+  dateLabel,
+  documentPage,
+  empty,
+  entryLabel,
+  icon,
+  signedOut,
+  sizeLabel,
+} from '../app/ui/base'
+import { defaultBrand } from '../app/contracts'
+import type { OwnerShare } from '../shared/shares'
+import type { FileInfo } from '../shared/transfers'
+import type { CloudUser } from './identity.ts'
+import { cloudLimits } from './catalog.ts'
+
+export function nextPage(value: string | null) {
+  if (
+    value &&
+    (/^\/_(?:\/(?:files|shares|account|admin))$/.test(value) ||
+      /^\/(?:s|r)\/[a-z0-9][a-z0-9_-]{0,63}$/.test(value))
+  )
+    return value
+  return '/_/files'
+}
+
+export async function renderActivation(
+  next: string,
+  email = '',
+  error = '',
+  status = 200,
+) {
+  const title = email ? 'Verify your email' : 'Activate account'
+  return documentPage(
+    title,
+    signedOut(
+      defaultBrand,
+      authLayout(
+        <>
+          <h1>{title}</h1>
+          <p>
+            {email
+              ? 'Enter the code sent to ' +
+                email +
+                ' and choose a password to use when you sign in.'
+              : 'Verify your email once to set up password sign-in.'}
+          </p>
+          <form
+            method="post"
+            action={email ? '/activate/verify' : '/activate'}
+            data-rmx-document
+          >
+            <input type="hidden" name="next" value={next} />
+            {email ? (
+              <>
+                <input type="hidden" name="email" value={email} />
+                <label>
+                  Verification code
+                  <input
+                    type="text"
+                    name="code"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    pattern="[0-9]{8}"
+                    required
+                  />
+                </label>
+                <label>
+                  Choose a password
+                  <input
+                    type="password"
+                    name="password"
+                    autocomplete="new-password"
+                    minlength={12}
+                    required
+                  />
+                </label>
+              </>
+            ) : (
+              <label>
+                Email address
+                <input
+                  type="email"
+                  name="email"
+                  autocomplete="email"
+                  maxlength={254}
+                  required
+                />
+              </label>
+            )}
+            {error ? (
+              <p class="error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <button type="submit" class="primary">
+              {email ? 'Verify email' : 'Send verification code'}{' '}
+              {icon('arrow', 17)}
+            </button>
+          </form>
+          {email ? (
+            <form method="post" action="/activate" data-rmx-document>
+              <input type="hidden" name="next" value={next} />
+              <input type="hidden" name="email" value={email} />
+              <button type="submit">Resend code</button>
+            </form>
+          ) : null}
+          <p>
+            <a
+              href={'/login?' + new URLSearchParams({ next })}
+              data-rmx-document
+            >
+              Back to sign in
+            </a>
+          </p>
+        </>,
+      ),
+      true,
+    ),
+    '',
+    status,
+    defaultBrand,
+    'system',
+    { script: null },
+  )
+}
+
+function filePicker(label: string) {
+  return (
+    <label class="button primary cloud-picker">
+      {label === 'Upload files' ? icon('upload') : null}
+      {label}
+      <input type="file" multiple aria-label="Choose files" id="picker" />
+    </label>
+  )
+}
+
+function transferList() {
+  return (
+    <ul
+      id="uploads"
+      class="cloud-rows inline-transfers"
+      aria-label="Upload progress"
+    ></ul>
+  )
+}
+
+function picker() {
+  return (
+    <>
+      <div class="upload-drop" id="drop">
+        {filePicker('Choose files')}
+        <p class="meta">Or drop files here</p>
+      </div>
+      {transferList()}
+    </>
+  )
+}
+
+function linkDialogs() {
+  return (
+    <>
+      <dialog id="editor" aria-labelledby="editor-title">
+        <form id="link-form" class="cloud-form">
+          <header class="dialog-head">
+            <h2 id="editor-title">Share file</h2>
+            <button type="button" data-cloud-close>
+              Close
+            </button>
+          </header>
+          <p id="editor-context"></p>
+          <div id="access-field">
+            <label>
+              Who can download
+              <select id="access">
+                <option value="public">Anyone with the link</option>
+                <option value="verified">People with a verified email</option>
+                <option value="password">People with the password</option>
+              </select>
+            </label>
+          </div>
+          <div id="password-field" hidden>
+            <label>
+              Link password
+              <input
+                id="share-password"
+                type="password"
+                autocomplete="new-password"
+                maxlength={128}
+              />
+            </label>
+          </div>
+          <details>
+            <summary>Link options</summary>
+            <label>
+              Custom link name (optional)
+              <input
+                id="alias"
+                autocomplete="off"
+                spellcheck={false}
+                placeholder="design-review"
+              />
+            </label>
+            <label>
+              Link expires
+              <select id="expiration">
+                <option value="">Use default expiry</option>
+                <option value="1">In 1 hour</option>
+                <option value="24">In 1 day</option>
+                <option value="168">In 7 days</option>
+              </select>
+            </label>
+          </details>
+          <p id="editor-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="primary" id="create-link">
+            Create link
+          </button>
+        </form>
+        <div id="link-result" class="cloud-form" hidden>
+          <header class="dialog-head">
+            <h2 id="ready-title">Link ready</h2>
+            <button type="button" data-cloud-close>
+              Close
+            </button>
+          </header>
+          <label>
+            Share this link
+            <input id="created-url" type="url" readOnly />
+          </label>
+          <div class="actions">
+            <button class="primary" id="copy-created" type="button">
+              Copy link
+            </button>
+            <a class="button" id="open-created">
+              Open link
+            </a>
+          </div>
+          <p role="status" id="copy-status"></p>
+        </div>
+      </dialog>
+      <dialog id="confirm" aria-labelledby="confirm-title">
+        <form method="dialog" class="cloud-form">
+          <h2 id="confirm-title">Withdraw link?</h2>
+          <p id="confirm-help"></p>
+          <p id="confirm-error" class="error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="button" id="confirm-action" class="danger">
+              Withdraw link
+            </button>
+            <button value="cancel">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  )
+}
+
+function feedback(loading = false) {
+  return (
+    <>
+      <p id="feedback" class="error" role="alert" hidden></p>
+      <button type="button" id="retry-open" hidden>
+        Try again
+      </button>
+      <p id="notice" role="status"></p>
+      {loading ? (
+        <p id="loading" role="status">
+          Opening…
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+export async function renderUploadRequest(
+  alias: string,
+  error?: { status: number; message: string },
+) {
+  return documentPage(
+    'Upload request',
+    signedOut(
+      defaultBrand,
+      <div data-cloud-page="request" data-alias={alias}>
+        <section class="share-card">
+          <h1>Upload request</h1>
+          {error ? (
+            <p role="alert" class="error">
+              {error.message}
+            </p>
+          ) : (
+            <>
+              <p>
+                Files you add go to the person who sent this link. Only they can
+                see the collection.
+              </p>
+              {picker()}
+              {feedback()}
+            </>
+          )}
+        </section>
+      </div>,
+    ),
+    '',
+    error?.status ?? 200,
+    defaultBrand,
+    'system',
+    error
+      ? { script: null }
+      : { script: '/assets/cloud.js', stylesheet: '/assets/cloud.css' },
+  )
+}
+
+export type CloudPage = 'home' | 'shares' | 'admin' | 'account' | 'share'
+
+export type CloudFilePage = { files: FileInfo[]; nextCursor: string | null }
+export type CloudLibrary = CloudFilePage & { shares: OwnerShare[] }
+
+function fileRows({ files, nextCursor }: CloudFilePage) {
+  return (
+    <ul
+      class="cloud-rows file-table"
+      id="files"
+      data-next-cursor={nextCursor}
+      hidden={!files.length}
+    >
+      {files.map((file) => (
+        <li
+          class="file-row cloud-row cloud-file-row"
+          data-file={file.id}
+          data-name={file.name}
+        >
+          <span class="entry-name">{entryLabel(file.name)}</span>
+          <span class="entry-size">
+            {sizeLabel(file.size)}
+            {file.expiresAt ? ' · Expires ' + dateLabel(file.expiresAt) : null}
+          </span>
+          <div class="actions">
+            <button type="button" data-file-share>
+              Share
+            </button>
+            <a
+              class="button"
+              href={
+                '/api/transfers/files/' +
+                encodeURIComponent(file.id) +
+                '/download'
+              }
+            >
+              Download
+            </a>
+            <button type="button" data-file-delete>
+              Delete
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function shareRows(library: CloudLibrary, standalone: boolean) {
+  const names = new Map(library.files.map((file) => [file.id, file.name]))
+  const now = Date.now()
+  const access = {
+    public: 'Anyone with the link',
+    verified: 'Verified email required',
+    password: 'Password required',
+  }
+  return (
+    <section
+      id="shared-links"
+      class="cloud-links"
+      aria-label="Shared links"
+      hidden={!standalone && !library.shares.length}
+    >
+      {standalone ? null : <h2>Shared links</h2>}
+      {library.shares.length ? (
+        <ul class="cloud-rows file-table" id="links">
+          {library.shares.map((link) => (
+            <li
+              class="file-row cloud-row"
+              data-link={link.id}
+              data-path={link.href}
+            >
+              <div class="entry-name">
+                <span class="entry-icon">
+                  {icon(link.kind === 'request' ? 'upload' : 'share', 20)}
+                </span>
+                <span>
+                  <span class="cloud-link-title">
+                    {link.kind === 'request'
+                      ? 'Upload request'
+                      : names.get(link.fileId ?? '') || 'File download'}
+                  </span>
+                  <small class="meta">
+                    {[
+                      link.revoked ? 'Withdrawn' : access[link.access],
+                      link.expiresAt
+                        ? (link.expiresAt <= now ? 'Expired ' : 'Expires ') +
+                          dateLabel(link.expiresAt)
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                  <small class="meta cloud-path" title={link.href}>
+                    {link.href}
+                  </small>
+                </span>
+              </div>
+              {!link.revoked && (!link.expiresAt || link.expiresAt > now) ? (
+                <div class="actions">
+                  <a class="button" href={link.href}>
+                    Open
+                  </a>
+                  <button type="button" data-link-copy>
+                    Copy link
+                  </button>
+                  <button type="button" data-link-withdraw>
+                    Withdraw
+                  </button>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : standalone ? (
+        empty(
+          'No shared links yet',
+          'Share a file or create an upload request.',
+          'share',
+        )
+      ) : null}
+    </section>
+  )
+}
+
+function fileContents(library: CloudLibrary) {
+  return (
+    <div id="file-contents">
+      {library.files.length
+        ? null
+        : empty(
+            'No files yet',
+            'Upload files to store them here and share them by link.',
+          )}
+      {fileRows(library)}
+    </div>
+  )
+}
+
+export async function renderCloudLibrary(
+  library: CloudLibrary,
+  standalone: boolean,
+  more: boolean,
+) {
+  const html = await renderToString(
+    more ? (
+      fileRows(library)
+    ) : (
+      <>
+        {standalone ? null : fileContents(library)}
+        {shareRows(library, standalone)}
+      </>
+    ),
+  )
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  })
+}
+
+export async function renderCloudPage(
+  kind: CloudPage,
+  alias = '',
+  user?: CloudUser,
+  library?: CloudLibrary,
+) {
+  const heading =
+    kind === 'home'
+      ? 'Your files'
+      : kind === 'shares'
+        ? 'Shared links'
+        : kind === 'admin'
+          ? 'Administration'
+          : kind === 'account'
+            ? 'Account'
+            : 'Shared file'
+  const assets = { script: '/assets/cloud.js', stylesheet: '/assets/cloud.css' }
+  if (kind === 'share') {
+    return documentPage(
+      heading,
+      signedOut(
+        defaultBrand,
+        <div data-cloud-page={kind} data-alias={alias}>
+          {feedback(true)}
+          <section id="recipient" class="share-card" hidden>
+            <span class="share-marker">{icon('share', 16)}Shared with you</span>
+            <h1 id="recipient-title">{heading}</h1>
+            <p id="recipient-description"></p>
+            {
+              <>
+                <div id="download-area" hidden>
+                  <a class="button primary" id="download">
+                    {icon('download')}Download file
+                  </a>
+                </div>
+                <form id="unlock" method="post" hidden>
+                  <label>
+                    Link password
+                    <input
+                      type="password"
+                      name="password"
+                      autocomplete="current-password"
+                      required
+                    />
+                  </label>
+                  <button type="submit" class="primary">
+                    {icon('lock', 16)}Download file
+                  </button>
+                </form>
+              </>
+            }
+          </section>
+        </div>,
+      ),
+      '',
+      200,
+      defaultBrand,
+      'system',
+      assets,
+    )
+  }
+  if (!user) throw new Error('Cloud workspace requires a session.')
+  const tools = library ? (
+    <>
+      {kind === 'home' ? filePicker('Upload files') : null}
+      <button type="button" id="new-request">
+        {icon('share')}Request files
+      </button>
+    </>
+  ) : undefined
+  return documentPage(
+    heading,
+    appShell(
+      {
+        user: { id: user.id, username: user.email, admin: user.admin === true },
+        csrf: '',
+        mounts: [],
+        profile: 'cloudflare',
+      },
+      kind === 'home' ? 'files' : kind,
+      heading,
+      <div data-cloud-page={kind}>
+        {feedback()}
+        {library ? (
+          <div id="cloud-library">
+            {kind === 'home' ? (
+              <section id="drop" aria-label="Files">
+                {transferList()}
+                {fileContents(library)}
+                <button
+                  id="more-files"
+                  type="button"
+                  hidden={!library.nextCursor}
+                >
+                  Load more files
+                </button>
+              </section>
+            ) : null}
+            {shareRows(library, kind === 'shares')}
+            {linkDialogs()}
+          </div>
+        ) : kind === 'admin' ? (
+          <>
+            <h2>Storage limits</h2>
+            <p>
+              Administrator uploads have no application quota or file expiry.
+            </p>
+            <p>
+              Member uploads are limited to{' '}
+              {sizeLabel(cloudLimits.maxFileBytes)} per file and expire after 30
+              days.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>{user.email}</p>
+            <button id="logout" type="button">
+              {icon('exit')}Sign out
+            </button>
+          </>
+        )}
+      </div>,
+      tools,
+    ),
+    '',
+    200,
+    defaultBrand,
+    'system',
+    assets,
+  )
+}

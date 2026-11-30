@@ -97,6 +97,7 @@ function fixture() {
     const verified = await send('/api/auth/verify', 'POST', challengeCookie, {
       email,
       code,
+      password: 'a disposable password',
     })
     const cookie = verified.headers
       .getSetCookie()

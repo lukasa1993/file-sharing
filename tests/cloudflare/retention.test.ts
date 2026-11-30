@@ -135,7 +135,11 @@ function fixture() {
         '',
     )?.[0]
     if (!code) throw new Error('No verification code delivered')
-    const response = await api('/api/auth/verify', 'POST', { email, code })
+    const response = await api('/api/auth/verify', 'POST', {
+      email,
+      code,
+      password: 'a disposable password',
+    })
     expect(response.status).toBe(200)
     return ((await response.json()) as { user: { id: string } }).user.id
   }

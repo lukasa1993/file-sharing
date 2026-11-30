@@ -4,7 +4,7 @@ import {
   transferApi,
   TransferError,
 } from '../shared/transfers.ts'
-import type { CloudCatalog } from './catalog.ts'
+import { noFileExpiry, type CloudCatalog } from './catalog.ts'
 import type { CloudIdentity, CloudUser } from './identity.ts'
 import type { CloudMailEnv } from './mail.ts'
 import type { R2Transfers } from './r2.ts'
@@ -97,7 +97,13 @@ async function recipientRoute(
       user,
     )
     return Response.json(
-      { ...meta, authorized, name, size, expiresAt },
+      {
+        ...meta,
+        authorized,
+        name,
+        size,
+        expiresAt: expiresAt === noFileExpiry ? null : expiresAt,
+      },
       { headers: responseHeaders },
     )
   }

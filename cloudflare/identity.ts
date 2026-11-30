@@ -3,6 +3,8 @@ import {
   sendVerificationCode,
   type CloudMailEnv,
 } from './mail.ts'
+import { scrypt, timingSafeEqual } from 'node:crypto'
+import { Buffer } from 'node:buffer'
 
 // The native SQLite-backed Durable Object surface used by this module.
 export interface CloudAuthStorage {
@@ -19,7 +21,14 @@ export interface CloudAuthStorage {
   }
   transactionSync<T>(work: () => T): T
 }
-export type CloudUser = { id: string; email: string }
+export type CloudUser = { id: string; email: string; admin?: true }
+export type CloudAuthEnv = CloudMailEnv & { CLOUD_ADMIN_EMAIL?: string }
+type Account = {
+  id: string
+  email: string
+  salt: string | null
+  hash: string | null
+}
 const minute = 60_000
 const codeLifetime = 10 * minute
 const sessionLifetime = 7 * 24 * 60 * minute
@@ -41,6 +50,37 @@ async function digest(text: string) {
   return hex(
     new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(text))),
   )
+}
+
+function validPassword(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.isWellFormed() &&
+    [...value].length >= 12 &&
+    utf8.encode(value).length <= 256
+  )
+}
+
+function derivePassword(password: string, salt: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(
+      password,
+      Buffer.from(salt, 'hex'),
+      32,
+      { N: 16_384, r: 8, p: 5 },
+      (error, hash) => (error ? reject(error) : resolve(hash)),
+    )
+  })
+}
+
+function accountView(account: Account, configured?: string): CloudUser {
+  return {
+    id: account.id,
+    email: account.email,
+    ...(account.hash && account.email === emailAddress(configured)
+      ? { admin: true }
+      : {}),
+  }
 }
 
 function verificationCode() {
@@ -134,13 +174,16 @@ type Budget = { key: string; limit: number; period: number }
 
 export class CloudIdentity {
   private nextSweep = 0
+  private passwordJobs = 0
 
   constructor(
     private readonly storage: CloudAuthStorage,
     private readonly now: () => number = Date.now,
+    private readonly adminEmail?: string,
   ) {
     this.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS cloud_auth_users(id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS cloud_auth_passwords(user_id TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS cloud_auth_codes(flow TEXT PRIMARY KEY, email TEXT NOT NULL, proof TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS cloud_auth_codes_expires ON cloud_auth_codes(expires);
       CREATE TABLE IF NOT EXISTS cloud_auth_sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
@@ -189,20 +232,30 @@ export class CloudIdentity {
     })
   }
 
+  private account(email: string) {
+    return this.storage.sql
+      .exec<Account>(
+        `SELECT u.id,u.email,p.salt,p.hash
+      FROM cloud_auth_users u LEFT JOIN cloud_auth_passwords p ON p.user_id=u.id WHERE u.email=?`,
+        email,
+      )
+      .toArray()[0]
+  }
+
   async current(request: Request): Promise<CloudUser | null> {
     const token = readCookie(request, sessionCookie)
     if (!token) return null
     const key = await digest(token)
-    return (
-      this.storage.sql
-        .exec<CloudUser>(
-          `SELECT u.id,u.email FROM cloud_auth_sessions s JOIN cloud_auth_users u ON u.id=s.user_id
+    const row = this.storage.sql
+      .exec<Account>(
+        `SELECT u.id,u.email,p.salt,p.hash FROM cloud_auth_sessions s JOIN cloud_auth_users u ON u.id=s.user_id
+      LEFT JOIN cloud_auth_passwords p ON p.user_id=u.id
       WHERE s.token=? AND s.expires>?`,
-          key,
-          this.now(),
-        )
-        .toArray()[0] ?? null
-    )
+        key,
+        this.now(),
+      )
+      .toArray()[0]
+    return row ? accountView(row, this.adminEmail) : null
   }
 
   async handle(
@@ -217,9 +270,12 @@ export class CloudIdentity {
       return reply(200, { user: await this.current(request) })
     }
     if (
-      !['/api/auth/start', '/api/auth/verify', '/api/auth/logout'].includes(
-        action,
-      )
+      ![
+        '/api/auth/start',
+        '/api/auth/verify',
+        '/api/auth/login',
+        '/api/auth/logout',
+      ].includes(action)
     )
       return reply(404, { error: 'Page not found.' })
     if (request.method !== 'POST') return reply(405, { error: 'Use POST.' })
@@ -250,25 +306,26 @@ export class CloudIdentity {
     const email = emailAddress(fields.email)
     if (!email) return reply(400, { error: 'Enter a valid email address.' })
     const isStart = action === '/api/auth/start'
+    const login = action === '/api/auth/login'
     const [emailKey, peerKey] = await Promise.all([
       digest(email),
       digest((peer || 'unknown').slice(0, 128)),
     ])
-    const prefix = isStart ? 'start:' : 'verify:'
+    const prefix = isStart ? 'start:' : login ? 'login:' : 'verify:'
     const limits = [
       {
         key: prefix + 'email:' + emailKey,
-        limit: isStart ? 3 : 15,
+        limit: isStart ? 3 : login ? 8 : 15,
         period: 15 * minute,
       },
       {
         key: prefix + 'peer:' + peerKey,
-        limit: isStart ? 15 : 60,
+        limit: isStart ? 15 : login ? 30 : 60,
         period: 15 * minute,
       },
       {
         key: prefix + 'global',
-        limit: isStart ? 120 : 600,
+        limit: isStart ? 120 : login ? 120 : 600,
         period: 15 * minute,
       },
     ]
@@ -277,11 +334,32 @@ export class CloudIdentity {
     if (!this.takeBudget(limits, time))
       return reply(429, { error: 'Too many attempts. Try again later.' })
     if (isStart) return this.start(request, env, email)
-    return this.verify(request, email, fields.code)
+    const password = fields.password
+    if (!validPassword(password))
+      return login
+        ? this.invalidLogin()
+        : reply(400, {
+            error:
+              'Choose a password of at least 12 characters and at most 256 bytes.',
+          })
+    if (this.passwordJobs >= 2)
+      return reply(429, { error: 'Sign-in is busy. Try again shortly.' })
+    this.passwordJobs++
+    try {
+      return await (login
+        ? this.login(request, email, password)
+        : this.verify(request, email, fields.code, password))
+    } finally {
+      this.passwordJobs--
+    }
   }
 
   private async start(request: Request, env: CloudMailEnv, email: string) {
     const flow = secret()
+    if (this.account(email)?.hash)
+      return reply(202, { ok: true }, [
+        cookie(challengeCookie, flow, codeLifetime),
+      ])
     const code = verificationCode()
     const previous = readCookie(request, challengeCookie)
     const [key, proof, old] = await Promise.all([
@@ -312,49 +390,93 @@ export class CloudIdentity {
     ])
   }
 
-  private async verify(request: Request, email: string, input: unknown) {
+  private invalidLogin() {
+    return reply(401, {
+      error:
+        'Incorrect email or password. Activate your account first if you have not set a password.',
+    })
+  }
+
+  private async login(request: Request, email: string, password: string) {
+    const account = this.account(email)
+    const candidate = await derivePassword(
+      password,
+      account?.salt ?? '0'.repeat(64),
+    )
+    const expected = Buffer.from(account?.hash ?? '0'.repeat(64), 'hex')
+    if (!timingSafeEqual(candidate, expected) || !account?.hash)
+      return this.invalidLogin()
+    return this.session(request, account)
+  }
+
+  private async verify(
+    request: Request,
+    email: string,
+    input: unknown,
+    password: string,
+  ) {
     const denied = () =>
       reply(401, { error: 'The verification code is invalid or expired.' })
     const flow = readCookie(request, challengeCookie)
     if (!flow || typeof input !== 'string' || !/^\d{8}$/.test(input))
       return denied()
-    const token = secret()
-    const previous = readCookie(request, sessionCookie)
-    const [challenge, proof, key, old] = await Promise.all([
+    const [challenge, proof] = await Promise.all([
       digest(flow),
       digest(flow + ':' + input),
-      digest(token),
-      previous ? digest(previous) : null,
     ])
-    const user = this.storage.transactionSync(() => {
-      const time = this.now()
+    const consumed = this.storage.transactionSync(() => {
       const [row] = this.storage.sql
         .exec<{ proof: string }>(
           `UPDATE cloud_auth_codes SET attempts=attempts-1
         WHERE flow=? AND email=? AND expires>? AND attempts>0 RETURNING proof`,
           challenge,
           email,
-          time,
+          this.now(),
         )
         .toArray()
-      if (!row || row.proof !== proof) return null
+      if (!row || row.proof !== proof || this.account(email)?.hash) return false
       this.storage.sql.exec(
         'DELETE FROM cloud_auth_codes WHERE flow=?',
         challenge,
       )
+      return true
+    })
+    if (!consumed) return denied()
+    const salt = secret()
+    const hash = (await derivePassword(password, salt)).toString('hex')
+    const user = this.storage.transactionSync(() => {
+      if (this.account(email)?.hash) return null
       this.storage.sql.exec(
         'INSERT INTO cloud_auth_users(id,email,created) VALUES(?,?,?) ON CONFLICT(email) DO NOTHING',
         crypto.randomUUID(),
         email,
-        time,
+        this.now(),
       )
-      const [account] = this.storage.sql
-        .exec<CloudUser>(
-          'SELECT id,email FROM cloud_auth_users WHERE email=?',
-          email,
-        )
-        .toArray()
+      const account = this.account(email)
       if (!account) throw new Error('Could not register this account.')
+      this.storage.sql.exec(
+        'INSERT INTO cloud_auth_passwords VALUES(?,?,?)',
+        account.id,
+        salt,
+        hash,
+      )
+      this.storage.sql.exec(
+        'DELETE FROM cloud_auth_sessions WHERE user_id=?',
+        account.id,
+      )
+      return { ...account, salt, hash }
+    })
+    return user ? this.session(request, user) : denied()
+  }
+
+  private async session(request: Request, account: Account) {
+    const token = secret()
+    const previous = readCookie(request, sessionCookie)
+    const [key, old] = await Promise.all([
+      digest(token),
+      previous ? digest(previous) : null,
+    ])
+    this.storage.transactionSync(() => {
       if (old)
         this.storage.sql.exec(
           'DELETE FROM cloud_auth_sessions WHERE token=?',
@@ -364,12 +486,10 @@ export class CloudIdentity {
         'INSERT INTO cloud_auth_sessions(token,user_id,expires) VALUES(?,?,?)',
         key,
         account.id,
-        time + sessionLifetime,
+        this.now() + sessionLifetime,
       )
-      return account
     })
-    if (!user) return denied()
-    return reply(200, { user }, [
+    return reply(200, { user: accountView(account, this.adminEmail) }, [
       cookie(sessionCookie, token, sessionLifetime),
       cookie(challengeCookie, '', 0),
     ])

@@ -67,17 +67,67 @@ describe('interface interactions', () => {
     async ({ app, browser, screen }) => {
       await browser.setViewport({ width: 390, height: 844 })
       await app.open(storage)
-      await screen.getByRole('button', 'Toggle navigation').tap()
+      const menu = screen.getByRole('button', 'Menu', { exact: true })
+      const settings = screen.getByRole('button', 'Display preferences')
+      await expect(menu).toBeVisible()
+      await expect(settings).toBeVisible()
+      expect(
+        await browser.evaluate(() => {
+          const header = document
+            .querySelector('.topbar')
+            ?.getBoundingClientRect()
+          const menu = document
+            .querySelector('[data-navigation]')
+            ?.getBoundingClientRect()
+          const settings = document
+            .querySelector('[data-open="preferences"]')
+            ?.getBoundingClientRect()
+          if (!header || !menu || !settings) return false
+          return (
+            menu.top >= header.top &&
+            settings.bottom <= header.bottom &&
+            menu.height >= 44
+          )
+        }),
+      ).toBe(true)
+      await app.screenshot('mobile-menu')
+      await menu.tap()
 
       await screen.getByRole('link', 'Shared links', { exact: true }).tap()
 
       await expect(screen.getByRole('heading', 'Shared links')).toBeVisible()
-      await expect(
-        screen.getByRole('button', 'Toggle navigation'),
-      ).toHaveAttribute('aria-expanded', 'false')
+      await expect(menu).toHaveAttribute('aria-expanded', 'false')
       await expect(
         screen.getByRole('link', 'Shared links', { exact: true }),
       ).toBeHidden()
+    },
+  )
+
+  test(
+    'navigation loads a new document when the next page uses a different stylesheet',
+    { session: 'owner' },
+    async ({ app, browser, screen }) => {
+      await app.open(storage)
+      await browser.evaluate(() => {
+        const stylesheet = document.querySelector<HTMLLinkElement>(
+          'head > link[rel="stylesheet"]',
+        )!
+        stylesheet.setAttribute(
+          'href',
+          stylesheet.getAttribute('href') + '?old-release',
+        )
+        document.documentElement.dataset.previousRelease = 'true'
+        return true
+      })
+
+      await screen.getByRole('link', 'Shared links', { exact: true }).tap()
+
+      await expect(screen.getByRole('heading', 'Shared links')).toBeVisible()
+      expect(
+        await browser.evaluate(
+          () => document.documentElement.dataset.previousRelease ?? null,
+        ),
+      ).toBeNull()
     },
   )
 

@@ -1,7 +1,7 @@
 import { web } from '@e2e-dev/web'
 import type { E2EConfig } from 'e2e'
 import { chatgpt } from 'e2e/oauth/chatgpt'
-import { readVerificationCode } from './browser/mailbox.ts'
+import { addressFor, readVerificationCode } from './browser/mailbox.ts'
 
 const url = process.env.E2E_APP_URL
 if (
@@ -22,6 +22,16 @@ export default {
   tests: ['browser/**/*.e2e.ts'],
   agents: {
     default: { model: chatgpt(process.env.E2E_CHATGPT_MODEL || 'gpt-6-luna') },
+  },
+  credentials: {
+    owner: {
+      username: addressFor('owner'),
+      password: () => process.env.E2E_USER_OWNER_PASSWORD ?? '',
+    },
+    sender: {
+      username: addressFor('sender'),
+      password: () => process.env.E2E_USER_SENDER_PASSWORD ?? '',
+    },
   },
   secrets: {
     ownerCode: () => readVerificationCode('owner'),

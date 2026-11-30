@@ -1,4 +1,5 @@
 import { TransferError } from '../shared/transfers.ts'
+import { noFileExpiry } from './catalog.ts'
 
 type SqlValue = string | number | null
 export interface SharingSql {
@@ -267,6 +268,7 @@ export class CloudSharing {
     if (fileId !== null) {
       const file = this.checkFile(ownerId, fileId, committed)
       expiry = Math.min(expiry ?? file.expiresAt, file.expiresAt)
+      if (expiry === noFileExpiry) expiry = null
     }
     if (expiry !== null && expiry <= committed)
       throw invalid('Choose a future link expiry.')

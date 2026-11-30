@@ -2,17 +2,25 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from '@e2e-dev/web'
-import { expect, secrets, type TestFixtures } from 'e2e'
-import { addressFor, type Mailbox } from './mailbox.ts'
+import { credentials, expect, secrets, type TestFixtures } from 'e2e'
+import type { Mailbox } from './mailbox.ts'
 
 type Screen = TestFixtures['screen']
 
 async function verify(screen: Screen, mailbox: Mailbox) {
-  await screen.getByLabel('Email address').fill(addressFor(mailbox))
+  await screen.getByRole('link', 'Activate account').tap()
+  await screen.getByRole('heading', 'Activate account').waitFor()
+  await screen
+    .getByLabel('Email address')
+    .fill(credentials.user(mailbox).username)
   await screen.getByRole('button', 'Send verification code').tap()
+  await screen.getByLabel('Verification code').waitFor()
   await screen
     .getByLabel('Verification code')
     .fill(secrets.get(mailbox === 'owner' ? 'ownerCode' : 'senderCode'))
+  await screen
+    .getByLabel('Choose a password')
+    .fill(credentials.user(mailbox).password)
   await screen.getByRole('button', 'Verify email').tap()
 }
 
@@ -55,6 +63,20 @@ test.setup(
 
     await verify(screen, 'owner')
     await screen.getByRole('heading', 'Your files').waitFor()
+    await app.open('/_/account')
+    await screen.getByRole('button', 'Sign out').tap()
+    await screen.getByRole('heading', 'Sign in').waitFor()
+    await screen
+      .getByLabel('Email address')
+      .fill(credentials.user('owner').username)
+    await screen
+      .getByLabel('Password', { exact: true })
+      .fill(credentials.user('owner').password)
+    await screen.getByRole('button', 'Sign in', { exact: true }).tap()
+    await screen.getByRole('link', 'Administration').waitFor()
+    await screen.getByRole('link', 'Administration').tap()
+    await screen.getByRole('heading', 'Storage limits').waitFor()
+    await app.open('/')
     await app.screenshot('cloud-workspace')
     await expect(screen.getByRole('heading', 'Your files')).toBeVisible()
     await session.save('cloud-owner')
@@ -103,6 +125,9 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
       .filter({ has: screen.getByRole('button', 'Share') })
     await entry.getByRole('button', 'Share').tap()
     const path = await createLink(screen, 'file')
+    await app.open('/_/files')
+    await screen.getByText(path, { exact: true }).waitFor()
+    await app.screenshot('cloud-workspace-with-files')
     await browser.clearCookies()
     await app.open(path)
     await screen.getByRole('heading', name).waitFor()
@@ -192,15 +217,25 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     browser,
   }) => {
     const name = 'Project notes.txt'
-    await browser.setViewport({ width: 390, height: 844 })
+    await browser.setViewport({ width: 320, height: 800 })
     await app.open('/')
     await screen.getByRole('button', 'Request files').tap()
     const path = await createLink(screen, 'request')
+    await screen.getByText(path, { exact: true }).waitFor()
+    expect(
+      await browser.evaluate(
+        () =>
+          document.documentElement.scrollWidth ===
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(true)
+    await app.screenshot('cloud-workspace-mobile')
     await browser.clearCookies()
+    await browser.setViewport({ width: 390, height: 844 })
     await app.open(path)
     await verify(screen, 'sender')
     // Verification reloads this page. Wait for the authorized view before attaching to its file input.
-    await screen.getByRole('heading', 'Add files').waitFor()
+    await screen.getByRole('heading', 'Upload request').waitFor()
 
     await screen.getByLabel('Choose files').setInputFiles({
       name,

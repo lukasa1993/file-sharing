@@ -1,11 +1,14 @@
 import { expect, test } from 'bun:test'
+import { workspaceStylesheetHref } from '../../app/ui/stylesheet.ts'
 import {
   createCloudWorker,
   type CloudEnvironment,
 } from '../../cloudflare/worker.ts'
 
 const origin = 'https://dl.ldev.cloud'
-function fixture(reply = () => Response.json({ ok: true })) {
+function fixture(
+  reply: (request: Request) => Response = () => Response.json({ ok: true }),
+) {
   const requests: Request[] = []
   const env = {
     PUBLIC_ORIGIN: origin,
@@ -15,7 +18,7 @@ function fixture(reply = () => Response.json({ ok: true })) {
       get: () => ({
         fetch: (request: Request) => {
           requests.push(request)
-          return reply()
+          return reply(request)
         },
       }),
     },
@@ -37,7 +40,10 @@ function fixture(reply = () => Response.json({ ok: true })) {
 
 test('only packaged assets and application shells are available outside the metadata API', async () => {
   const { send, requests } = fixture()
-  for (const path of ['/', '/s/work', '/r/work']) {
+  const home = await send('/')
+  expect(home.status).toBe(303)
+  expect(home.headers.get('Location')).toStartWith('/login?')
+  for (const path of ['/login', '/activate', '/s/work']) {
     const page = await send(path)
     expect(page.status).toBe(200)
     expect(page.headers.get('Referrer-Policy')).toBe('same-origin')
@@ -48,7 +54,9 @@ test('only packaged assets and application shells are available outside the meta
     )
     expect(await page.text()).toContain('lshare')
   }
-  expect(await (await send('/', { method: 'HEAD' })).text()).toBe('')
+  expect(await (await send('/login', { method: 'HEAD' })).text()).toBe('')
+  expect(await (await send('/login')).text()).toContain(workspaceStylesheetHref)
+  expect((await send(workspaceStylesheetHref)).status).toBe(200)
   expect((await send('/assets/transfer-client.js')).status).toBe(200)
   for (const path of [
     '/internal/maintenance',
@@ -56,7 +64,68 @@ test('only packaged assets and application shells are available outside the meta
     '/objects/foreign',
   ])
     expect((await send(path)).status).toBe(404)
-  expect(requests).toHaveLength(0)
+  expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+    '/api/auth/me',
+  ])
+})
+
+test('administration requires the authenticated admin role', async () => {
+  const email = 'reader@example.test'
+  const member = fixture(() => Response.json({ user: { id: 'member', email } }))
+  expect((await member.send('/_/admin')).status).toBe(403)
+  const admin = fixture(() =>
+    Response.json({ user: { id: 'admin', email, admin: true } }),
+  )
+  const page = await admin.send('/_/admin')
+  expect(page.status).toBe(200)
+  expect(await page.text()).toContain('Administrator uploads')
+})
+
+test('the library document and paginated fragments render private file rows on the server', async () => {
+  const anonymous = fixture()
+  expect((await anonymous.send('/_/library')).status).toBe(401)
+  expect(anonymous.requests).toHaveLength(1)
+
+  const cookie = 'session=owner'
+  const owner = fixture((request) => {
+    expect(request.headers.get('Cookie')).toBe(cookie)
+    const url = new URL(request.url)
+    if (url.pathname === '/api/auth/me')
+      return Response.json({
+        user: { id: 'owner', email: 'owner@example.test' },
+      })
+    if (url.pathname === '/api/shares') return Response.json({ shares: [] })
+    expect(url.pathname).toBe('/api/transfers/files')
+    const more = url.searchParams.get('cursor') === 'page-two'
+    return Response.json({
+      files: [
+        {
+          id: 'id',
+          name: more ? 'Other file.txt' : '<notes>.txt',
+          size: 1024,
+          expiresAt: null,
+        },
+      ],
+      nextCursor: more ? null : 'page-two',
+    })
+  })
+  const init = { headers: { Cookie: cookie } }
+  const page = await owner.send('/_/files', init)
+  expect(page.status).toBe(200)
+  expect(page.headers.get('Cache-Control')).toBe('no-store')
+  const html = await page.text()
+  expect(html).toContain('&lt;notes&gt;.txt')
+  expect(html).toContain('data-next-cursor="page-two"')
+
+  const more = await owner.send('/_/library?cursor=page-two', init)
+  expect(more.status).toBe(200)
+  expect(more.headers.get('Cache-Control')).toBe('no-store')
+  expect(await more.text()).toContain('Other file.txt')
+  expect(
+    owner.requests.filter(
+      (request) => new URL(request.url).pathname === '/api/shares',
+    ),
+  ).toHaveLength(1)
 })
 
 test('metadata boundary rejects byte transports, oversized metadata and foreign origins before the Durable Object', async () => {

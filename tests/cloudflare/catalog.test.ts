@@ -4,6 +4,8 @@ import { catalogStorage } from './catalog-storage.ts'
 import {
   CloudCatalog,
   cloudLimits as limits,
+  noFileExpiry,
+  r2MaxFileBytes,
   type CatalogStorage,
 } from '../../cloudflare/catalog.ts'
 
@@ -41,6 +43,72 @@ function publish(name: string, now = t) {
 }
 
 describe('transactional cloud catalog', () => {
+  test('upgrading the existing catalog preserves files, reservations and usage', () => {
+    const existing = publish('existing.bin', t)
+    const pending = catalog.reserve('member', 'pending.bin', 12, t)
+    db.exec('ALTER TABLE cloud_files DROP COLUMN quotaExempt')
+
+    catalog = new CloudCatalog(storage)
+
+    expect(catalog.ready(existing.id, t)).toEqual(existing)
+    expect(catalog.own('member', pending.id)).toEqual(pending)
+    expect(catalog.usage()).toBe(existing.size + pending.size)
+    expect(
+      catalog.reserve(
+        'administrator',
+        'large.bin',
+        limits.capacityBytes + 1,
+        t,
+        undefined,
+        undefined,
+        true,
+      ).size,
+    ).toBe(limits.capacityBytes + 1)
+  })
+
+  test('administrator files bypass application size, quota and expiry without affecting member accounting', () => {
+    const member = catalog.reserve('member', 'member.bin', 10, t)
+    const admin = catalog.reserve(
+      'admin',
+      'large.bin',
+      r2MaxFileBytes,
+      t,
+      undefined,
+      'key',
+      true,
+    )
+    expect(catalog.usage()).toBe(10)
+    expect(() =>
+      catalog.reserve('member', 'large.bin', limits.maxFileBytes + 1, t),
+    ).toThrow('100 MB')
+    expect(() =>
+      catalog.reserve(
+        'admin',
+        'oversized.bin',
+        r2MaxFileBytes + 1,
+        t,
+        undefined,
+        undefined,
+        true,
+      ),
+    ).toThrow('R2')
+    catalog.attach(
+      admin.id,
+      'admin',
+      'remote-part',
+      token(catalog.claimCreate('admin', admin.id, t).token),
+      t,
+    )
+    const done = catalog.publish(
+      admin.id,
+      token(catalog.claimComplete('admin', admin.id, t).token),
+      t,
+    )
+    expect(done.expiresAt).toBe(noFileExpiry)
+    expect(catalog.ready(done.id, t + limits.retentionMs + 1)).toEqual(done)
+    catalog.removed(done.id, catalog.claimDelete('admin', done.id, t).token, t)
+    expect(catalog.usage()).toBe(member.size)
+  })
   test('a request recipient receives a verified-owner file only after publication', () => {
     const a = allocate('résumé %.pdf')
     expect(a.key).toBe('files/' + a.id)

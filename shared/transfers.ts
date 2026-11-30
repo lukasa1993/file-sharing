@@ -31,12 +31,18 @@ export interface TransferAdapter {
 }
 
 export const partBytes = 8 * 1024 * 1024
+const maxParts = 2048
+export const maxCompletionBytes = 256 * 1024
+export function multipartPartSize(size: number) {
+  return Math.max(partBytes, Math.ceil(size / maxParts))
+}
 export const partCount = (size: number) =>
-  Math.max(1, Math.ceil(size / partBytes))
+  Math.max(1, Math.ceil(size / multipartPartSize(size)))
 export function partLength(size: number, number: number) {
   if (!Number.isSafeInteger(number) || number < 1 || number > partCount(size))
     throw new AppError(400, 'Invalid part number')
-  return Math.min(partBytes, size - (number - 1) * partBytes)
+  const partSize = multipartPartSize(size)
+  return Math.min(partSize, size - (number - 1) * partSize)
 }
 
 export async function controlText(request: Request, limit = 16 * 1024) {
@@ -65,6 +71,7 @@ export async function controlText(request: Request, limit = 16 * 1024) {
 }
 export async function controlJson(
   request: Request,
+  limit?: number,
 ): Promise<Record<string, unknown>> {
   if (
     request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !==
@@ -72,7 +79,7 @@ export async function controlJson(
   )
     throw new AppError(415, 'Expected JSON metadata')
   let body: unknown
-  const value = await controlText(request)
+  const value = await controlText(request, limit)
   try {
     body = JSON.parse(value)
   } catch {
@@ -139,7 +146,7 @@ function input(body: Record<string, unknown>): UploadInput {
   return parsed
 }
 function parts(value: unknown): Part[] {
-  if (!Array.isArray(value) || value.length > 100)
+  if (!Array.isArray(value) || value.length > maxParts)
     throw new AppError(400, 'Invalid upload parts')
   return value.map((p: unknown, i) => {
     const part = p as Part | null
@@ -191,7 +198,10 @@ export async function transferApi(request: Request, adapter: TransferAdapter) {
   }
   if (kind === 'uploads' && action === 'complete' && method === 'POST')
     return Response.json(
-      await adapter.complete(id, parts((await controlJson(request)).parts)),
+      await adapter.complete(
+        id,
+        parts((await controlJson(request, maxCompletionBytes)).parts),
+      ),
     )
   if (
     (kind === 'uploads' || kind === 'files') &&

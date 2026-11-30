@@ -1,22 +1,65 @@
-import { TransferError, controlText } from '../shared/transfers.ts'
+import {
+  TransferError,
+  controlText,
+  maxCompletionBytes,
+} from '../shared/transfers.ts'
 import { CloudCatalog } from './catalog.ts'
-import { CloudIdentity } from './identity.ts'
-import { sendCapacityAlert, type CloudMailEnv } from './mail.ts'
+import { CloudIdentity, type CloudAuthEnv, type CloudUser } from './identity.ts'
+import { sendCapacityAlert } from './mail.ts'
 import { CloudSharing } from './sharing.ts'
 import { R2Transfers, type R2Environment } from './r2.ts'
-import { renderCloudPage } from './ui.ts'
+import {
+  type CloudFilePage,
+  type CloudLibrary,
+  nextPage,
+  renderActivation,
+  renderCloudLibrary,
+  renderCloudPage,
+  renderUploadRequest,
+} from './ui.tsx'
+import type { OwnerShare } from '../shared/shares.ts'
+import { renderLogin } from '../app/ui/login.tsx'
+import { workspaceStylesheetName } from '../app/ui/stylesheet.ts'
 import { cloudApi, type CloudApiServices } from './api.ts'
 import { Cause, Context, Effect, Exit, Layer, ManagedRuntime } from 'effect'
 import { attempt } from '../app/effects.ts'
 import { cleanupFile } from './transfers.ts'
 
-export interface CloudEnvironment extends R2Environment, CloudMailEnv {
+export interface CloudEnvironment extends R2Environment, CloudAuthEnv {
   WORKSPACE: DurableObjectNamespace
   ASSETS: Fetcher
   PUBLIC_ORIGIN: string
 }
 
 const retryMs = 60_000
+
+async function readLibrary(
+  request: Request,
+  env: CloudEnvironment,
+  cursor: string | null = null,
+): Promise<CloudLibrary> {
+  const origin = new URL(request.url).origin
+  const store = workspace(env)
+  async function read<Data>(path: string): Promise<Data> {
+    const response = await store.fetch(
+      new Request(origin + path, { headers: request.headers }),
+    )
+    if (!response.ok) {
+      throw new TransferError(
+        response.status,
+        'Unable to open your library. Try again.',
+      )
+    }
+    return response.json<Data>()
+  }
+  const search = cursor ? '?' + new URLSearchParams({ cursor }) : ''
+  const [files, links] = await Promise.all([
+    read<CloudFilePage>('/api/transfers/files' + search),
+    cursor ? { shares: [] } : read<{ shares: OwnerShare[] }>('/api/shares'),
+  ])
+  return { ...files, shares: links.shares }
+}
+
 function errorResponse(error: unknown) {
   if (error instanceof TransferError)
     return Response.json({ error: error.message }, { status: error.status })
@@ -45,7 +88,11 @@ function openRuntime(
     return {
       catalog,
       sharing,
-      identity: new CloudIdentity(state.storage),
+      identity: new CloudIdentity(
+        state.storage,
+        Date.now,
+        env.CLOUD_ADMIN_EMAIL,
+      ),
       r2: new R2Transfers(env, endpoint ? { endpoint } : {}),
     }
   })
@@ -184,9 +231,77 @@ const assets = new Set([
   'transfer-client.js',
   'lshare-folio.webp',
   'lshare-mark.png',
+  'files.css',
+  workspaceStylesheetName,
+  'hydrate-login.js',
+  'login-client.js',
 ])
 export function workspace(env: CloudEnvironment) {
   return env.WORKSPACE.get(env.WORKSPACE.idFromName('lshare-v1'))
+}
+
+function pageRedirect(next: string, cookies: string[] = []) {
+  const headers = new Headers({ Location: next, 'Cache-Control': 'no-store' })
+  for (const value of cookies) headers.append('Set-Cookie', value)
+  return new Response(null, { status: 303, headers })
+}
+
+async function authPage(request: Request, env: CloudEnvironment, url: URL) {
+  const login = url.pathname === '/login'
+  const verify = url.pathname === '/activate/verify'
+  const next = nextPage(url.searchParams.get('next'))
+  if (request.method === 'GET' || request.method === 'HEAD')
+    return login
+      ? renderLogin({ csrf: '', emailLogin: true, next })
+      : renderActivation(next)
+  if (request.method !== 'POST')
+    throw new TransferError(405, 'Unsupported authentication method.')
+  if (
+    request.headers.get('Origin') !== url.origin ||
+    request.headers.get('Sec-Fetch-Site') === 'cross-site'
+  )
+    throw new TransferError(403, 'Same-origin request required.')
+  if (
+    request.headers.get('Content-Type')?.split(';')[0] !==
+    'application/x-www-form-urlencoded'
+  )
+    throw new TransferError(415, 'Expected a sign-in form.')
+  const form = new URLSearchParams(await controlText(request, 4096))
+  const email = form.get('email') ?? ''
+  const target = nextPage(form.get('next'))
+  const headers = new Headers(request.headers)
+  headers.delete('Content-Length')
+  headers.set('Content-Type', 'application/json')
+  const action = login ? 'login' : verify ? 'verify' : 'start'
+  const response = await workspace(env).fetch(
+    new Request(url.origin + '/api/auth/' + action, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        email,
+        ...(login || verify ? { password: form.get('password') } : {}),
+        ...(verify ? { code: form.get('code') } : {}),
+      }),
+    }),
+  )
+  const cookies = response.headers.getSetCookie()
+  const data = await response.json<{ error?: string }>()
+  if (response.ok && (login || verify)) return pageRedirect(target, cookies)
+  const page = login
+    ? await renderLogin({
+        csrf: '',
+        emailLogin: true,
+        next: target,
+        ...(data.error ? { error: data.error } : {}),
+      })
+    : await renderActivation(
+        target,
+        verify || response.ok ? email : '',
+        data.error,
+        response.ok ? 200 : response.status,
+      )
+  for (const value of cookies) page.headers.append('Set-Cookie', value)
+  return page
 }
 
 export function createCloudWorker(fixtureStorageOrigin?: string) {
@@ -251,7 +366,14 @@ export function createCloudWorker(fixtureStorageOrigin?: string) {
               )
             )
               throw new TransferError(415, 'Expected transfer metadata.')
-            init.body = await controlText(request)
+            const completion =
+              /^\/api\/transfers\/uploads\/[A-Za-z0-9_-]+\/complete$/.test(
+                url.pathname,
+              )
+            init.body = await controlText(
+              request,
+              completion ? maxCompletionBytes : undefined,
+            )
           } else if (request.body) {
             await controlText(request, 0)
           }
@@ -286,8 +408,24 @@ export function createCloudWorker(fixtureStorageOrigin?: string) {
           return secured
         }
 
+        if (
+          ['/login', '/activate', '/activate/verify'].includes(url.pathname)
+        ) {
+          const page = await authPage(request, env, url)
+          return protectedResponse(
+            request.method === 'HEAD' ? new Response(null, page) : page,
+            storageOrigin,
+          )
+        }
         if (!['GET', 'HEAD'].includes(request.method))
           throw new TransferError(405, 'Unsupported method.')
+        if (url.pathname === '/assets/workspace-icon')
+          return protectedResponse(
+            await env.ASSETS.fetch(
+              new Request(url.origin + '/assets/lshare-mark.png', request),
+            ),
+            storageOrigin,
+          )
         if (
           url.pathname.startsWith('/assets/') &&
           assets.has(url.pathname.slice('/assets/'.length))
@@ -298,10 +436,77 @@ export function createCloudWorker(fixtureStorageOrigin?: string) {
           )
         const link = /^\/(s|r)\/([A-Za-z0-9_-]+)$/.exec(url.pathname)
         let page: Response
-        if (url.pathname === '/') page = renderCloudPage('home')
-        else if (link)
-          page = renderCloudPage(link[1] === 's' ? 'share' : 'request', link[2])
-        else throw new TransferError(404, 'Page not found.')
+        if (link?.[1] === 'r' && link[2]) {
+          const grant = await workspace(env).fetch(
+            new Request(url.origin + '/api/links/' + link[2], {
+              headers: request.headers,
+            }),
+          )
+          const data = await grant.json<{
+            kind?: string
+            authorized?: boolean
+            error?: string
+          }>()
+          if (!grant.ok || data.kind !== 'request')
+            page = await renderUploadRequest(link[2], {
+              status: grant.ok ? 404 : grant.status,
+              message: data.error ?? 'Link unavailable.',
+            })
+          else if (!data.authorized)
+            page = pageRedirect(
+              '/login?' + new URLSearchParams({ next: nextPage(url.pathname) }),
+            )
+          else page = await renderUploadRequest(link[2])
+        } else if (link?.[2]) page = await renderCloudPage('share', link[2])
+        else {
+          const fragment = url.pathname === '/_/library'
+          const standalone = url.searchParams.get('view') === 'shares'
+          const views = {
+            '/': 'home',
+            '/_/files': 'home',
+            '/_/shares': 'shares',
+            '/_/account': 'account',
+            '/_/admin': 'admin',
+          } as const
+          const kind = fragment
+            ? standalone
+              ? 'shares'
+              : 'home'
+            : Object.hasOwn(views, url.pathname)
+              ? views[url.pathname as keyof typeof views]
+              : undefined
+          if (!kind) throw new TransferError(404, 'Page not found.')
+          const session = await workspace(env).fetch(
+            new Request(url.origin + '/api/auth/me', {
+              headers: request.headers,
+            }),
+          )
+          const { user } = await session.json<{ user?: CloudUser | null }>()
+          if (!user && fragment)
+            throw new TransferError(401, 'Sign in again to open your library.')
+          else if (!user)
+            page = pageRedirect(
+              '/login?' + new URLSearchParams({ next: nextPage(url.pathname) }),
+            )
+          else if (kind === 'admin' && user.admin !== true)
+            throw new TransferError(403, 'Administrator access required.')
+          else if (fragment) {
+            const cursor = standalone
+              ? null
+              : url.searchParams.get('cursor') || null
+            page = await renderCloudLibrary(
+              await readLibrary(request, env, cursor),
+              standalone,
+              !!cursor,
+            )
+          } else {
+            const library =
+              kind === 'home' || kind === 'shares'
+                ? await readLibrary(request, env)
+                : undefined
+            page = await renderCloudPage(kind, '', user, library)
+          }
+        }
         return protectedResponse(
           request.method === 'HEAD' ? new Response(null, page) : page,
           storageOrigin,
