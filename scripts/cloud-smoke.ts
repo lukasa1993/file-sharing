@@ -69,7 +69,11 @@ export async function smoke(
     return response
   }
   await api('/api/auth/start', { email })
-  await api('/api/auth/verify', { email, code: await mail(spool, email) })
+  await api('/api/auth/verify', {
+    email,
+    code: await mail(spool, email),
+    password: 'a disposable password',
+  })
   for (const size of [0, partBytes + 11]) {
     const name = size ? 'two-parts.bin' : 'empty.bin'
     const bytes = Buffer.alloc(size, 0xa5)

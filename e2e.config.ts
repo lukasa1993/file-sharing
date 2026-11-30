@@ -6,8 +6,8 @@ const localOrigin = 'http://127.0.0.1:8080'
 const appUrl = process.env.APP_URL || localOrigin
 
 const browser = process.env.E2E_BROWSER ?? 'chromium'
-if (browser !== 'chromium' && browser !== 'firefox')
-  throw new Error('E2E_BROWSER must be chromium or firefox')
+if (browser !== 'chromium' && browser !== 'firefox' && browser !== 'webkit')
+  throw new Error('E2E_BROWSER must be chromium, firefox or webkit')
 
 export default {
   agents: {

@@ -12,6 +12,7 @@ import {
 } from '../../cloudflare/mail.ts'
 
 const origin = 'https://files.example.test'
+const password = 'a disposable password'
 const address = 'reader@example.test'
 type Message = { from: string; to: string; subject: string; text: string }
 let box: Message[],
@@ -118,7 +119,7 @@ test('registers only after email verification, rotates sessions, and revokes log
   expect(challenge.cookie).not.toContain(stored.flow)
   const verified = await post(
     'verify',
-    { email: address, code: challenge.code },
+    { email: address, code: challenge.code, password },
     challenge.cookie,
   )
   expect(verified.status).toBe(200)
@@ -138,12 +139,14 @@ test('registers only after email verification, rotates sessions, and revokes log
   expect(session).not.toContain(saved.token)
   identity = new CloudIdentity(storage, () => instant)
   expect(await identity.current(me(session))).toEqual(user)
-  const second = await start()
-  const rotated = await post(
-    'verify',
-    { email: address, code: second.code },
-    session + '; ' + second.cookie,
-  )
+  const sendAgain = await post('start', { email: address })
+  expect(sendAgain.status).toBe(202)
+  expect(box).toHaveLength(1)
+  expect(
+    (await post('login', { email: address, password: 'incorrect password' }))
+      .status,
+  ).toBe(401)
+  const rotated = await post('login', { email: address, password }, session)
   expect(((await rotated.json()) as { user: CloudUser }).user.id).toBe(user.id)
   expect(await identity.current(me(session))).toBeNull()
   const next = cookieOf(rotated, 'session')
@@ -156,10 +159,43 @@ test('registers only after email verification, rotates sessions, and revokes log
   expect(await identity.current(me(next))).toBeNull()
 })
 
+test('admin activation retains a legacy user ID and revokes pre-activation sessions', async () => {
+  const priorToken = 'a'.repeat(64)
+  const priorCookie = '__Host-lshare-session=' + priorToken
+  const key = new Bun.CryptoHasher('sha256').update(priorToken).digest('hex')
+  db.query('INSERT INTO cloud_auth_users VALUES(?,?,?)').run(
+    'legacy-admin',
+    address,
+    instant,
+  )
+  db.query('INSERT INTO cloud_auth_sessions VALUES(?,?,?)').run(
+    key,
+    'legacy-admin',
+    instant + 60_000,
+  )
+  identity = new CloudIdentity(storage, () => instant, address)
+  expect(await identity.current(me(priorCookie))).toEqual({
+    id: 'legacy-admin',
+    email: address,
+  })
+  const challenge = await start()
+  const activated = await post(
+    'verify',
+    { email: address, code: challenge.code, password },
+    challenge.cookie,
+  )
+  expect(await activated.json()).toEqual({
+    user: { id: 'legacy-admin', email: address, admin: true },
+  })
+  expect(await identity.current(me(priorCookie))).toBeNull()
+  const signedIn = await post('login', { email: address, password })
+  expect(((await signedIn.json()) as { user: CloudUser }).user.admin).toBe(true)
+})
+
 test('verification belongs to one browser and address and expires after ten minutes', async () => {
   const first = await start()
   const verify = (email: string, cookie: string) =>
-    post('verify', { email, code: first.code }, cookie)
+    post('verify', { email, code: first.code, password }, cookie)
   expect((await verify(address, '')).status).toBe(401)
   expect((await verify('other@example.test', first.cookie)).status).toBe(401)
   const responses = await Promise.all([
@@ -173,11 +209,16 @@ test('verification belongs to one browser and address and expires after ten minu
     responses.find((response) => response.status === 200)!,
     'session',
   )
-  const second = await start()
+  const second = await start('second@example.test')
   instant += 10 * 60_000
   expect(
-    (await post('verify', { email: address, code: second.code }, second.cookie))
-      .status,
+    (
+      await post(
+        'verify',
+        { email: 'second@example.test', code: second.code, password },
+        second.cookie,
+      )
+    ).status,
   ).toBe(401)
   instant += 7 * 24 * 60 * 60_000
   expect(await identity.current(me(session))).toBeNull()
@@ -187,18 +228,33 @@ test('resending replaces the prior code and five incorrect entries consume a cha
   const first = await start()
   const second = await start(address, first.cookie)
   expect(
-    (await post('verify', { email: address, code: first.code }, first.cookie))
-      .status,
+    (
+      await post(
+        'verify',
+        { email: address, code: first.code, password },
+        first.cookie,
+      )
+    ).status,
   ).toBe(401)
   const wrong = second.code === '00000000' ? '00000001' : '00000000'
   for (let i = 0; i < 5; i++)
     expect(
-      (await post('verify', { email: address, code: wrong }, second.cookie))
-        .status,
+      (
+        await post(
+          'verify',
+          { email: address, code: wrong, password },
+          second.cookie,
+        )
+      ).status,
     ).toBe(401)
   expect(
-    (await post('verify', { email: address, code: second.code }, second.cookie))
-      .status,
+    (
+      await post(
+        'verify',
+        { email: 'second@example.test', code: second.code, password },
+        second.cookie,
+      )
+    ).status,
   ).toBe(401)
   expect(db.query('SELECT id FROM cloud_auth_users').all()).toEqual([])
 })

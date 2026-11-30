@@ -20,6 +20,7 @@ type Account = {
   alert: string
   access: string
   secret: string
+  admin?: string
 }
 type Rule = {
   allowed: { origins: string[]; methods: string[]; headers: string[] }
@@ -65,6 +66,9 @@ export function deploymentAccount(prepare = false): Account {
     alert = emailAddress(required('ALERT_EMAIL'))
   if (!mailer || !alert)
     throw new Error('Both private email settings must be valid addresses.')
+  const admin = emailAddress(process.env.CLOUD_ADMIN_EMAIL)
+  if (process.env.CLOUD_ADMIN_EMAIL && !admin)
+    throw new Error('CLOUD_ADMIN_EMAIL must be a valid email address.')
   if (process.env.R2_BUCKET_NAME && process.env.R2_BUCKET_NAME !== bucket)
     throw new Error('The configured dedicated bucket is lshare-objects.')
   const bootstrap =
@@ -78,6 +82,7 @@ export function deploymentAccount(prepare = false): Account {
     alert,
     access: bootstrap ? '' : required('R2_ACCESS_KEY_ID'),
     secret: bootstrap ? '' : required('R2_SECRET_ACCESS_KEY'),
+    ...(admin ? { admin } : {}),
   }
 }
 
@@ -425,6 +430,10 @@ export async function checkAccount(settings: Account, prepare: boolean) {
     if (prefix && !prefix.startsWith('files/') && !'files/'.startsWith(prefix))
       continue
     if (item.deleteObjectsTransition) {
+      if (settings.admin)
+        throw new Error(
+          'R2 lifecycle expiration is incompatible with permanent administrator files.',
+        )
       const condition = record(record(item.deleteObjectsTransition).condition)
       if (
         condition.type !== 'Age' ||
@@ -471,6 +480,7 @@ export async function pack(config: Account | null, publish: boolean) {
     if (config) {
       manifest.account_id = config.account
       manifest.vars.R2_ACCOUNT_ID = config.account
+      if (config.admin) manifest.vars.CLOUD_ADMIN_EMAIL = config.admin
       if (config.jurisdiction) {
         manifest.vars.R2_JURISDICTION = config.jurisdiction
         manifest.r2_buckets[0].jurisdiction = config.jurisdiction

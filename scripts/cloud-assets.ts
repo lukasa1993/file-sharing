@@ -1,6 +1,8 @@
 import { copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compileUiAssets } from '../app/ui/assets.ts'
+import { workspaceStylesheetName } from '../app/ui/stylesheet.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 export async function stageCloudAssets(
@@ -17,8 +19,12 @@ export async function stageCloudAssets(
       ['public/lshare-mark.png', 'lshare-mark.png'],
       ['public/lshare-folio.webp', 'lshare-folio.webp'],
       ['public/transfer-client.js', 'transfer-client.js'],
+      ['public/files.css', 'files.css'],
+      ['public/files.css', workspaceStylesheetName],
     ] as const)
       await copyFile(join(root, source), join(assets, name))
+    for (const [name, asset] of await compileUiAssets())
+      await Bun.write(join(assets, name), asset)
     await rm(destination, { recursive: true, force: true })
     await rename(staging, destination)
   } finally {

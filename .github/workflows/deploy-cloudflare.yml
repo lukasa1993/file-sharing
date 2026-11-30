@@ -47,6 +47,7 @@ jobs:
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           R2_JURISDICTION: ${{ vars.R2_JURISDICTION }}
+          CLOUD_ADMIN_EMAIL: ${{ vars.CLOUD_ADMIN_EMAIL }}
           OPERATION: ${{ inputs.operation }}
         run: |
           case "$OPERATION" in

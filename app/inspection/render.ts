@@ -1,4 +1,5 @@
 import type { ArchiveItem } from './tar.ts'
+import { workspaceStylesheetHref } from '../ui/stylesheet.ts'
 
 const esc = Bun.escapeHTML
 const tags =
@@ -144,7 +145,9 @@ export function inspectionDocument(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' +
     esc(name) +
-    '</title><link rel="stylesheet" href="/assets/files.css"></head><body class="inspection"><main>' +
+    '</title><link rel="stylesheet" href="' +
+    workspaceStylesheetHref +
+    '"></head><body class="inspection"><main>' +
     '<h1>' +
     esc(name) +
     '</h1><a href="' +

@@ -175,6 +175,15 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
       location.assign(r.url)
       return
     }
+    const stylesheet = 'head > link[rel="stylesheet"]'
+    if (
+      $(stylesheet)?.getAttribute('href') !==
+      doc.querySelector(stylesheet)?.getAttribute('href')
+    ) {
+      // The new page belongs to another release and needs its own assets.
+      location[replace || pop ? 'replace' : 'assign'](r.url)
+      return
+    }
     current.replaceWith(next)
     document.title = doc.title
     const csrf = doc.querySelector('meta[name=csrf-token]')

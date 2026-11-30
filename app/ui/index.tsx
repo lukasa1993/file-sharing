@@ -10,86 +10,13 @@ import {
 import { defaultBrand } from '../contracts'
 import { archiveFormats } from '../archive-formats'
 import { uploadInputs } from './files'
-import { PasswordField } from './login-client'
 
 export * from './files'
 export * from './account'
 export { buildUiAssets } from './assets'
 
-export async function renderLogin({
-  csrf,
-  error,
-  oidc,
-  providerError,
-  next,
-  brand = defaultBrand,
-}: {
-  csrf: string
-  error?: string
-  oidc?: boolean
-  providerError?: boolean
-  next?: string
-  brand?: string
-}) {
-  return documentPage(
-    'Sign in',
-    signedOut(
-      brand,
-      <div class="auth-layout">
-        <section class="auth-card">
-          <div class="auth-mark">{icon('lock', 24)}</div>
-          <h1>Sign in</h1>
-          <p>Access your files and shared folders.</p>
-          <form action="/login" method="post" data-rmx-document>
-            {csrfField(csrf)}
-            {next ? <input type="hidden" name="next" value={next} /> : null}
-            <label>
-              Username
-              <input
-                name="username"
-                aria-invalid={error && !providerError ? true : undefined}
-                aria-describedby={
-                  error && !providerError ? 'login-error' : undefined
-                }
-                required
-                autocomplete="username"
-                autocapitalize="none"
-                spellcheck={false}
-              />
-            </label>
-            <PasswordField invalid={Boolean(error && !providerError)} />
-            {error ? (
-              <p id="login-error" class="error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            <button class="primary" type="submit">
-              Sign in {icon('arrow', 17)}
-            </button>
-          </form>
-          {oidc ? (
-            <form action="/_/auth/oidc" method="post" data-rmx-document>
-              {csrfField(csrf)}
-              {next ? <input type="hidden" name="next" value={next} /> : null}
-              <button type="submit">Continue with identity provider</button>
-            </form>
-          ) : null}
-          <div class="auth-help">
-            {icon('share', 16)}
-            <p>
-              Have a share link? Open it directly to access the shared files.
-            </p>
-          </div>
-        </section>
-        <aside class="auth-art" aria-hidden="true" />
-        <script type="module" src="/assets/hydrate-login.js"></script>
-      </div>,
-    ),
-    csrf,
-    error ? 401 : 200,
-    brand,
-  )
-}
+export { renderLogin } from './login'
+
 export async function renderProviderRedirect(location: string, brand: string) {
   const page = await documentPage(
     'Continue to your identity provider',

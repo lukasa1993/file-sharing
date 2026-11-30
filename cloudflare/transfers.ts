@@ -1,5 +1,5 @@
 import {
-  partBytes,
+  multipartPartSize,
   partCount,
   partLength,
   TransferError,
@@ -9,7 +9,13 @@ import {
   type UploadInput,
   type UploadSession,
 } from '../shared/transfers.ts'
-import type { CloudCatalog, CloudFile, CleanupClaim } from './catalog.ts'
+import {
+  noFileExpiry,
+  type CloudCatalog,
+  type CloudFile,
+  type CleanupClaim,
+} from './catalog.ts'
+import type { CloudUser } from './identity.ts'
 import type { R2Transfers } from './r2.ts'
 import type { CloudSharing } from './sharing.ts'
 
@@ -25,7 +31,6 @@ type Storage = Pick<
   | 'download'
 >
 type Grants = Pick<CloudSharing, 'authorizeUpload' | 'authorizeUploadId'>
-type Actor = { id: string; email: string }
 const missing = () => new TransferError(404, 'File not found.')
 const unavailable = () =>
   new TransferError(
@@ -36,7 +41,7 @@ const info = ({ id, name, size, expiresAt }: CloudFile): FileInfo => ({
   id,
   name,
   size,
-  expiresAt,
+  expiresAt: expiresAt === noFileExpiry ? null : expiresAt,
 })
 
 // Requests share one catalog instance in the singleton Durable Object. The durable
@@ -113,7 +118,7 @@ export class CloudTransferAdapter implements TransferAdapter {
     private readonly catalog: CloudCatalog,
     private readonly r2: Storage,
     private readonly sharing: Grants,
-    private readonly actor: Actor,
+    private readonly actor: CloudUser,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -166,6 +171,7 @@ export class CloudTransferAdapter implements TransferAdapter {
       now,
       grant,
       input.idempotencyKey,
+      this.actor.admin,
     )
     return serialize(this.catalog, row.id, async () => {
       this.allowedFile(this.upload(row.id))
@@ -207,7 +213,11 @@ export class CloudTransferAdapter implements TransferAdapter {
           throw unavailable()
         }
       }
-      return { transport: 'multipart', id: row.id, partSize: partBytes }
+      return {
+        transport: 'multipart',
+        id: row.id,
+        partSize: multipartPartSize(row.size),
+      }
     })
   }
   async part(id: string, number: number) {

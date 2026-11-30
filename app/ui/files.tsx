@@ -9,6 +9,7 @@ import {
   documentPage,
   empty,
   entryBadge,
+  entryLabel,
   icon,
   refUrl,
   sizeLabel,
@@ -137,7 +138,7 @@ export function shareEditor(
         knows or guesses this link can access the share.
       </label>
       <details class="options">
-        <summary>Expiry and limits</summary>
+        <summary>Expiry and limits{icon('down', 15)}</summary>
         <div class="two-fields">
           <label>
             Expires at
@@ -576,8 +577,7 @@ export async function renderFiles(page: FilesPage) {
                       }
                       data-preview={entry.kind === 'file' ? 'true' : undefined}
                     >
-                      {entryBadge(entry.name, entry.kind === 'directory')}
-                      <span>{entry.name}</span>
+                      {entryLabel(entry.name, entry.kind === 'directory')}
                     </a>
                     <span class="entry-size">
                       {entry.kind === 'directory' ? '—' : sizeLabel(entry.size)}
@@ -758,6 +758,17 @@ export async function renderFiles(page: FilesPage) {
     page.theme,
   )
 }
+function shareTargetLabel(targets: ResourceRef[], mounts: MountView[]) {
+  const first = targets[0]
+  if (!first) return 'No files'
+  const name =
+    first.segments.at(-1) ||
+    mounts.find((m) => m.id === first.mountId)?.label ||
+    first.mountId
+  return targets.length > 1
+    ? name + ' and ' + (targets.length - 1) + ' more'
+    : name
+}
 export async function renderShares(
   page: Shell & { shares: ShareView[]; owners?: ShareOwner[] },
 ) {
@@ -801,8 +812,9 @@ export async function renderShares(
                 {icon(s.kind === 'upload' ? 'upload' : 'share')}
               </div>
               <div class="record-name">
-                <strong>/{s.alias}</strong>
+                <strong>{shareTargetLabel(s.targets, page.mounts)}</strong>
                 <small>
+                  /{s.alias} ·{' '}
                   {s.kind === 'upload' ? 'Upload request' : 'Download'} ·{' '}
                   {s.access} ·{' '}
                   {s.status ||

@@ -2,6 +2,7 @@
 import type { RemixNode } from 'remix/component'
 import { renderToString } from 'remix/component/server'
 import { defaultBrand, type ResourceRef, type User } from '../contracts'
+import { workspaceStylesheetHref } from './stylesheet'
 
 export type MountView = {
   id: string
@@ -19,6 +20,7 @@ export type Shell = {
   theme?: string
   sort?: string
   view?: string
+  profile?: 'cloudflare'
 }
 export type Nav = 'files' | 'shares' | 'trash' | 'admin' | 'account'
 const paths = {
@@ -154,6 +156,7 @@ export async function documentPage(
   status = 200,
   brand = defaultBrand,
   theme = 'system',
+  assets: { script?: string | null; stylesheet?: string } = {},
 ) {
   const html = await renderToString(
     <html lang="en" data-theme={theme}>
@@ -164,8 +167,16 @@ export async function documentPage(
         <meta name="csrf-token" content={csrf} />
         <title>{title + ' · ' + brand}</title>
         <link rel="icon" href="/assets/workspace-icon" />
-        <link rel="stylesheet" href="/assets/files.css" />
-        <script type="module" src="/assets/files.js"></script>
+        <link rel="stylesheet" href={workspaceStylesheetHref} />
+        {assets.stylesheet ? (
+          <link rel="stylesheet" href={assets.stylesheet} />
+        ) : null}
+        {assets.script !== null ? (
+          <script
+            type="module"
+            src={assets.script ?? '/assets/files.js'}
+          ></script>
+        ) : null}
       </head>
       <body>
         {body}
@@ -229,6 +240,7 @@ export function appShell(
   crumb?: RemixNode,
 ) {
   const root = shell.brand || defaultBrand
+  const cloud = shell.profile === 'cloudflare'
   return (
     <div class="app" data-account={shell.user.id}>
       <a class="skip" href="#workspace">
@@ -241,50 +253,58 @@ export function appShell(
         </a>
         <nav aria-label="Workspace">
           <span class="section-title">Workspace</span>
-          {sections.map(([id, glyph, label, href]) => (
-            <a
-              href={href}
-              class={'nav-item' + (current === id ? ' current' : '')}
-              aria-current={current === id ? 'page' : undefined}
-            >
-              {icon(glyph)}
-              {label}
-            </a>
-          ))}
+          {sections
+            .filter(([id]) => !cloud || id !== 'trash')
+            .map(([id, glyph, label, href]) => (
+              <a
+                href={href}
+                class={'nav-item' + (current === id ? ' current' : '')}
+                aria-current={current === id ? 'page' : undefined}
+              >
+                {icon(glyph)}
+                {label}
+              </a>
+            ))}
           <button class="nav-item" type="button" data-open="transfers">
             {icon('transfer')}Transfers
             <span class="count" data-queue-count hidden></span>
           </button>
-          <button class="nav-item" type="button" data-open="favorites">
-            {icon('star')}Favorites
-          </button>
-          <button class="nav-item" type="button" data-open="recent">
-            {icon('clock')}Recent
-          </button>
+          {!cloud ? (
+            <>
+              <button class="nav-item" type="button" data-open="favorites">
+                {icon('star')}Favorites
+              </button>
+              <button class="nav-item" type="button" data-open="recent">
+                {icon('clock')}Recent
+              </button>
+            </>
+          ) : null}
         </nav>
-        <nav aria-label="Storage">
-          <span class="section-title">Storage</span>
-          {shell.home
-            ? folderBranch(shell.home, 'Private home', 'lock', 'home-folders')
-            : null}
-          {shell.entryPoints?.map((ref, index) =>
-            folderBranch(
-              ref,
-              ref.segments.at(-1) || ref.mountId,
-              'folder',
-              'granted-folders-' + index,
-            ),
-          )}
-          {shell.mounts.map((m) =>
-            folderBranch(
-              { mountId: m.id, segments: [] },
-              m.label,
-              'storage',
-              'folders-' + m.id,
-              m.available !== false,
-            ),
-          )}
-        </nav>
+        {!cloud ? (
+          <nav aria-label="Storage">
+            <span class="section-title">Storage</span>
+            {shell.home
+              ? folderBranch(shell.home, 'Private home', 'lock', 'home-folders')
+              : null}
+            {shell.entryPoints?.map((ref, index) =>
+              folderBranch(
+                ref,
+                ref.segments.at(-1) || ref.mountId,
+                'folder',
+                'granted-folders-' + index,
+              ),
+            )}
+            {shell.mounts.map((m) =>
+              folderBranch(
+                { mountId: m.id, segments: [] },
+                m.label,
+                'storage',
+                'folders-' + m.id,
+                m.available !== false,
+              ),
+            )}
+          </nav>
+        ) : null}
         <div class="rail-foot">
           {shell.user.admin ? (
             <a
@@ -314,31 +334,37 @@ export function appShell(
         </div>
       </aside>
       <div class="work">
-        <header class="topbar">
+        <header class={cloud ? 'topbar topbar-compact' : 'topbar'}>
           <button
-            class="icon-btn nav-toggle"
+            type="button"
+            class="nav-toggle"
             data-navigation
-            aria-label="Toggle navigation"
             aria-controls="navigation"
             aria-expanded="false"
           >
-            {icon('menu')}
+            {icon('menu', 16)}
+            Menu
           </button>
           <div class="breadcrumbs">
-            <span class="compact-mark">{brandmark()}</span>
-            {crumb || <span>{heading}</span>}
+            <span class="compact-mark">
+              {brandmark()}
+              {cloud ? root : null}
+            </span>
+            {crumb || (!cloud ? <span>{heading}</span> : null)}
           </div>
-          <div class="bar-end">
-            <button
-              class="icon-btn"
-              type="button"
-              data-open="preferences"
-              title="Display preferences"
-              aria-label="Display preferences"
-            >
-              {icon('settings')}
-            </button>
-          </div>
+          {!cloud ? (
+            <div class="bar-end">
+              <button
+                class="icon-btn"
+                type="button"
+                data-open="preferences"
+                title="Display preferences"
+                aria-label="Display preferences"
+              >
+                {icon('settings')}
+              </button>
+            </div>
+          ) : null}
         </header>
         <main id="workspace" tabindex={-1}>
           <div class="page-heading">
@@ -423,9 +449,11 @@ export function dialog(id: string, label: string, content: RemixNode) {
 export function empty(title: string, message: string, glyph: Glyph = 'folder') {
   return (
     <div class="empty">
-      <span class="empty-icon">{icon(glyph, 36)}</span>
-      <h2>{title}</h2>
-      <p>{message}</p>
+      <span class="empty-icon">{icon(glyph, 20)}</span>
+      <div>
+        <h2>{title}</h2>
+        <p>{message}</p>
+      </div>
     </div>
   )
 }
@@ -440,9 +468,17 @@ export function entryBadge(name: string, directory = false, large = false) {
     </span>
   )
 }
-export function signedOut(brand: string, body: RemixNode) {
+export function entryLabel(name: string, directory = false) {
   return (
-    <div class="public-shell">
+    <>
+      {entryBadge(name, directory)}
+      <span>{name}</span>
+    </>
+  )
+}
+export function signedOut(brand: string, body: RemixNode, auth = false) {
+  return (
+    <div class={auth ? 'public-shell public-auth' : 'public-shell'}>
       <header class="public-bar">
         <a class="brand" href="/">
           {brandmark()}
@@ -452,6 +488,18 @@ export function signedOut(brand: string, body: RemixNode) {
       <main id="workspace" class="public-main">
         {body}
       </main>
+    </div>
+  )
+}
+
+export function authLayout(body: RemixNode) {
+  return (
+    <div class="auth-layout">
+      <section class="auth-card">
+        <div class="auth-mark">{icon('lock', 24)}</div>
+        {body}
+      </section>
+      <aside class="auth-art" aria-hidden="true" />
     </div>
   )
 }

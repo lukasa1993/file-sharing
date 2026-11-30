@@ -235,6 +235,8 @@ form > label + .password-field,
 form > .password-field + button,
 form > .two-fields,
 form > .check-note,
+form > [data-target-editor],
+form > [data-target-editor] + label,
 form > .options,
 form > p,
 form > .setting-form {
@@ -382,6 +384,7 @@ time {
   display: block;
   text-overflow: ellipsis;
   overflow: hidden;
+  white-space: nowrap;
 }
 .account strong {
   font-size: 0.88rem;
@@ -391,6 +394,7 @@ time {
   font-size: 0.75rem;
 }
 .avatar {
+  flex: none;
   background: var(--active);
   border: 1px solid var(--strong-stroke);
   border-radius: 50%;
@@ -404,14 +408,24 @@ time {
 }
 .work {
   min-width: 0;
+  --workspace-width: 1440px;
+  --workspace-gutter: clamp(24px, 3.2vw, 56px);
 }
 .topbar {
-  height: 66px;
   border-bottom: 1px solid var(--stroke);
+  min-height: 56px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 clamp(20px, 3.6vw, 66px);
+  padding-inline: max(
+    var(--workspace-gutter),
+    calc((100% - var(--workspace-width)) / 2 + var(--workspace-gutter))
+  );
+}
+@media (min-width: 721px) {
+  .topbar-compact {
+    display: none;
+  }
 }
 .bar-end {
   margin-left: auto;
@@ -446,8 +460,8 @@ time {
   display: none;
 }
 .work main {
-  padding: clamp(24px, 4vw, 60px) clamp(20px, 3.6vw, 66px);
-  max-width: 1540px;
+  padding: 32px var(--workspace-gutter) 56px;
+  max-width: var(--workspace-width);
   margin: 0 auto;
   outline: none;
 }
@@ -455,7 +469,7 @@ time {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
 }
 .actions,
 .view-tools,
@@ -663,7 +677,7 @@ time {
   margin: 0 4px;
 }
 .selection-tools button,
-.folder-actions button {
+.folder-actions .text-button {
   font-size: 0.79rem;
   min-height: 29px;
   padding: 3px 7px;
@@ -678,6 +692,19 @@ time {
   background: transparent;
   border: 0;
   color: var(--secondary);
+}
+a.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 6px;
+  font-weight: 560;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.text-button:hover {
+  background: var(--rail);
+  color: var(--ink);
 }
 .paging {
   display: flex;
@@ -736,29 +763,33 @@ time {
   right: 5px;
 }
 .empty {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  padding: 58px 20px 64px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px;
   background: var(--panel);
-  border: 1px dashed var(--strong-stroke);
+  border: 1px solid var(--stroke);
   border-radius: 8px;
-  margin-top: 12px;
 }
 .empty-icon {
   color: var(--accent);
   display: grid;
   place-items: center;
   background: var(--active);
-  padding: 12px;
-  border-radius: 12px;
-  margin-bottom: 16px;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+}
+.page-heading + .empty,
+.folder-summary + .empty {
+  margin-top: 24px;
 }
 .empty p {
   font-size: 0.9rem;
   max-width: 42ch;
   color: var(--muted);
-  margin-top: 7px;
+  margin-top: 4px;
 }
 .empty h2 {
   font-size: 1.17rem;
@@ -825,12 +856,62 @@ dialog::backdrop {
   margin-top: 2px;
   flex-shrink: 0;
 }
+[data-target-fields] {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  min-width: 0;
+}
+[data-target-fields][hidden] {
+  display: none;
+}
+[data-target-fields] legend {
+  padding: 0 6px;
+  margin-left: -6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+[data-target-list] {
+  display: grid;
+  gap: 12px;
+}
+[data-target-row] {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--stroke);
+}
+[data-target-row] > button,
+[data-target-fields] > [data-target-add] {
+  justify-self: start;
+}
 .options {
   font-size: 0.87rem;
 }
 .options summary,
 .setting-form summary {
   cursor: pointer;
+}
+.options summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--secondary);
+  font-weight: 560;
+}
+.options summary:hover {
+  color: var(--ink);
+}
+.options summary::-webkit-details-marker,
+.setting-form summary::-webkit-details-marker {
+  display: none;
+}
+.options[open] > summary svg {
+  transform: rotate(180deg);
 }
 .options .two-fields {
   margin-top: 10px;
@@ -1007,20 +1088,24 @@ dd {
 .subnav {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 4px;
   border-block: 1px solid var(--stroke);
-  padding: 10px 2px;
+  padding: 6px 0;
   color: var(--secondary);
   font-size: 0.85rem;
 }
 .subnav a {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-weight: 560;
   text-decoration: none;
 }
 .subnav a:hover {
-  text-decoration: underline;
+  background: var(--rail);
+  color: var(--ink);
 }
 .table-scroll {
   overflow-x: auto;
@@ -1109,39 +1194,54 @@ dd {
   color: var(--danger);
 }
 .public-bar {
-  height: 72px;
+  min-height: 64px;
   border-bottom: 1px solid var(--stroke);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, var(--public-width));
   align-items: center;
-  padding: 0 clamp(20px, 6vw, 94px);
+  justify-content: center;
+  padding-inline: var(--public-gutter);
+}
+.public-shell {
+  --public-width: 600px;
+  --public-gutter: 24px;
+}
+.public-auth {
+  --public-width: 880px;
+}
+.public-bar .brand {
+  justify-self: start;
 }
 .public-main {
-  min-height: calc(100svh - 72px);
   display: grid;
-  place-items: center;
-  padding: 40px 20px 60px;
+  justify-items: center;
+  align-content: start;
+  padding: clamp(32px, 7vh, 64px) var(--public-gutter) 56px;
+}
+.public-main > * {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--public-width);
 }
 .auth-layout {
   display: grid;
   grid-template-columns: minmax(300px, 1fr) minmax(260px, 1fr);
   align-items: stretch;
-  max-width: 880px;
   width: 100%;
   border: 1px solid var(--stroke);
   border-radius: 14px;
   overflow: hidden;
   background: var(--panel);
-  box-shadow: 0 8px 36px #1b2e530c;
 }
 .auth-card {
-  padding: 42px 36px 30px;
+  padding: 36px;
 }
 .auth-mark {
   background: var(--active);
   color: var(--accent);
   height: 44px;
   width: 44px;
-  margin-bottom: 23px;
+  margin-bottom: 16px;
 }
 .auth-card h1,
 .share-card h1 {
@@ -1157,6 +1257,14 @@ dd {
   width: 100%;
   justify-content: space-between;
   padding: 0.72rem 1rem;
+}
+.auth-card > .auth-alternative {
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+}
+.auth-alternative a {
+  color: var(--accent);
+  font-weight: 600;
 }
 .password-field {
   display: grid;
@@ -1179,8 +1287,8 @@ dd {
   display: flex;
   align-items: start;
   gap: 9px;
-  padding-top: 18px;
-  margin-top: 25px;
+  padding-top: 16px;
+  margin-top: 24px;
   border-top: 1px solid var(--stroke);
   color: var(--muted);
   font-size: 0.79rem;
@@ -1195,7 +1303,7 @@ dd {
   max-width: 600px;
   width: 100%;
   background: var(--panel);
-  padding: clamp(24px, 5vw, 48px);
+  padding: clamp(24px, 5vw, 40px);
   border: 1px solid var(--stroke);
   border-radius: 12px;
 }
@@ -1295,9 +1403,6 @@ input[aria-invalid='true'],
   .rail {
     padding-inline: 10px;
   }
-  .work main {
-    padding-inline: 24px;
-  }
   .file-head,
   .file-row {
     column-gap: 8px;
@@ -1329,6 +1434,12 @@ input[aria-invalid='true'],
   .compact-mark {
     display: inline-flex;
   }
+  .compact-mark {
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    font-weight: 680;
+  }
   .compact-mark .brandmark {
     width: 23px;
     height: 23px;
@@ -1336,12 +1447,19 @@ input[aria-invalid='true'],
   .crumbs > a:first-child > svg {
     display: none;
   }
+  .work {
+    --workspace-gutter: 16px;
+  }
   .topbar {
-    height: 54px;
-    padding: 0 13px;
+    gap: 8px;
+  }
+  .topbar .nav-toggle {
+    min-height: 44px;
+    flex: none;
+    padding-inline: 8px;
   }
   .work main {
-    padding: 24px 16px 40px;
+    padding-block: 24px 40px;
   }
   .page-heading {
     flex-wrap: wrap;
@@ -1399,19 +1517,24 @@ input[aria-invalid='true'],
   }
   .auth-layout {
     grid-template-columns: minmax(0, 1fr);
-    max-width: 420px;
   }
   .auth-art {
     display: none;
   }
   .public-main {
-    padding: 30px 16px;
+    padding-block: 24px 40px;
   }
   .public-bar {
-    height: 58px;
+    min-height: 56px;
+  }
+  .public-shell {
+    --public-gutter: 16px;
+  }
+  .public-auth {
+    --public-width: 420px;
   }
   .auth-card {
-    padding: 30px 24px;
+    padding: 24px;
   }
   .two-fields {
     grid-template-columns: 1fr;
@@ -1467,8 +1590,8 @@ input[aria-invalid='true'],
     font-size: clamp(1.5rem, 7vw, 2rem);
   }
   .subnav {
-    gap: 0 12px;
-    padding: 0 2px;
+    gap: 0 4px;
+    padding: 0;
   }
   .mobile-records {
     display: block;

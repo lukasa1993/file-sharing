@@ -38,6 +38,7 @@ import {
   renderShares,
 } from './ui/index.tsx'
 import { buildUiAssets } from './ui/assets.ts'
+import { workspaceStylesheetName } from './ui/stylesheet.ts'
 import { refUrl } from './ui/base.tsx'
 
 const routes = route({
@@ -138,6 +139,9 @@ export async function appRouter(
       )
     }
   }
+  const workspaceStylesheet = assets.get('files.css')
+  if (!workspaceStylesheet) throw new Error('Missing workspace stylesheet')
+  assets.set(workspaceStylesheetName, workspaceStylesheet)
   let workspaceIcon = assets.get('lshare-mark.png')
   if (!workspaceIcon) throw new Error('Missing workspace icon asset')
   if (s.config.brandIcon) {

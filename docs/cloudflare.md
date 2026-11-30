@@ -2,11 +2,13 @@
 
 The application origin is `https://dl.ldev.cloud`. The Worker serves the interface, verifies sessions and returns transfer instructions. A single SQLite-backed `CloudWorkspace` Durable Object serializes reservations, link state and capacity across users. Private R2 stores object bytes. The browser sends multipart PUT requests to the account’s R2 S3 endpoint. Authorized downloads redirect to that endpoint and support byte ranges. The Worker and Durable Object only handle bounded metadata. [Cloudflare R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 
-The catalog accepts up to 100,000,000 bytes per file and 4,000,000,000 bytes of stored files and outstanding reservations combined. It queues a private alert at 3,600,000,000 bytes. Ready files expire 30 days after completion. Pending uploads expire after 24 hours. A five-minute cron trigger runs cleanup and retries alerts. Cleanup releases capacity after R2 confirms removal. R2 download grants last at most 15 minutes and are bounded by the underlying grant’s expiry. A withdrawal prevents new download grants. A previously issued URL can work until its expiry or object deletion. [Cron triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+Activate an account by verifying its email with a one-time code and choosing a password. Use that email and password to sign in after activation. Existing email-code accounts keep their files and links when they activate.
+
+The catalog accepts up to 100,000,000 bytes per member file and 4,000,000,000 bytes of member files and outstanding reservations combined. It queues a private alert at 3,600,000,000 bytes. Ready member files expire 30 days after completion. An activated account matching `CLOUD_ADMIN_EMAIL` is an administrator. Its own uploads use R2's object-size limit and are exempt from the workspace quota and automatic file expiry. Pending uploads expire after 24 hours. A five-minute cron trigger runs cleanup and retries alerts. Cleanup releases capacity after R2 confirms removal. R2 download grants last at most 15 minutes and are bounded by the underlying grant’s expiry. A withdrawal prevents new download grants. A previously issued URL can work until its expiry or object deletion. [R2 limits](https://developers.cloudflare.com/r2/platform/limits/) · [Cron triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 
 ## Local verification in Codex Cloud
 
-Use Bun 1.4.5 and Node 24. The local fixture starts Wrangler’s workerd, SQLite Durable Objects, the Workers Email Service simulator, and an independent MinIO service. It stages the same five public assets used by the deployment, binds all listeners to loopback and discards its private mail, credentials and storage on exit. Its test entry implements the native R2 control operations against the same MinIO bucket that the browser reaches directly. The production entry uses Cloudflare’s native R2 binding. The tests obtain verification codes from the simulator’s local mail files. [Local Email Service development](https://developers.cloudflare.com/email-service/observability/local-development/sending/)
+Use Bun 1.4.5 and Node 24. The local fixture starts Wrangler’s workerd, SQLite Durable Objects, the Workers Email Service simulator, and an independent MinIO service. It stages the same public assets as the deployment (see `scripts/cloud-assets.ts`), binds all listeners to loopback and discards its private mail, credentials and storage on exit. Its test entry implements the native R2 control operations against the same MinIO bucket that the browser reaches directly. The production entry uses Cloudflare’s native R2 binding. The tests obtain verification codes from the simulator’s local mail files. [Local Email Service development](https://developers.cloudflare.com/email-service/observability/local-development/sending/)
 
 ```sh
 bun install --frozen-lockfile
@@ -34,6 +36,7 @@ The standalone smoke also reserves the 4 GB limit, verifies the 3.6 GB capacity 
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Bucket-scoped S3 signing credentials, bound to the Worker as secrets. |
 | `MAIL_FROM`, `ALERT_EMAIL` | Verified sender and private alert recipient, bound as Worker secrets. |
 | `R2_JURISDICTION` | Optional. Use `eu` or `fedramp` only for a bucket in that jurisdiction. The deployer sets both the native binding and the signed endpoint accordingly. |
+| `CLOUD_ADMIN_EMAIL` | Optional deployment variable. The account with this exact email gains admin privileges after email and password activation. Keep object-expiration lifecycle rules off the `files/` prefix when configured. |
 
 ## Publish
 

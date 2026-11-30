@@ -9,6 +9,8 @@ export const cloudLimits = Object.freeze({
   pendingMs: 24 * 60 * 60 * 1000,
   claimMs: 5 * 60 * 1000,
 })
+export const r2MaxFileBytes = 5 * 1024 ** 4 - 5 * 1024 ** 3
+export const noFileExpiry = Number.MAX_SAFE_INTEGER
 
 export type CatalogStorage = Pick<
   DurableObjectStorage,
@@ -31,6 +33,7 @@ export type CloudFile = {
 }
 type Cleanup = 'none' | 'discover' | 'multipart' | 'object'
 type FileRow = CloudFile & {
+  quotaExempt: number
   idempotencyKey: string | null
   claimToken: string | null
   leaseUntil: number
@@ -98,13 +101,32 @@ export class CloudCatalog {
   constructor(private readonly storage: CatalogStorage) {
     storage.transactionSync(() => {
       const sql = storage.sql
+      const fields = sql
+        .exec<{ name: string }>('PRAGMA table_info(cloud_files)')
+        .toArray()
+      const migrate =
+        fields.length > 0 &&
+        !fields.some((field) => field.name === 'quotaExempt')
+      if (migrate)
+        sql.exec(
+          'ALTER TABLE cloud_files RENAME TO cloud_files_before_quota_exempt',
+        )
       sql.exec(`CREATE TABLE IF NOT EXISTS cloud_files(
         id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, ownerId TEXT NOT NULL, creatorOwnerId TEXT NOT NULL,
-        requestId TEXT, name TEXT NOT NULL, size INTEGER NOT NULL CHECK(size >= 0 AND size <= 100000000),
+        requestId TEXT, name TEXT NOT NULL, size INTEGER NOT NULL CHECK(size >= 0 AND size <= ${r2MaxFileBytes}),
         state TEXT NOT NULL CHECK(state IN ('reserved','creating','uploading','completing','ready','deleting')),
         uploadId TEXT, createdAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL,
         claimToken TEXT, leaseUntil INTEGER NOT NULL DEFAULT 0, doneToken TEXT, cleanup TEXT,
-        idempotencyKey TEXT, UNIQUE(creatorOwnerId, idempotencyKey))`)
+        idempotencyKey TEXT, quotaExempt INTEGER NOT NULL DEFAULT 0 CHECK(quotaExempt IN (0,1)),
+        UNIQUE(creatorOwnerId, idempotencyKey))`)
+      if (migrate) {
+        const columns =
+          'id,key,ownerId,creatorOwnerId,requestId,name,size,state,uploadId,createdAt,expiresAt,claimToken,leaseUntil,doneToken,cleanup,idempotencyKey'
+        sql.exec(
+          `INSERT INTO cloud_files(${columns}) SELECT ${columns} FROM cloud_files_before_quota_exempt`,
+        )
+        sql.exec('DROP TABLE cloud_files_before_quota_exempt')
+      }
       sql.exec(
         'CREATE INDEX IF NOT EXISTS cloud_owner_listing ON cloud_files(ownerId, state, createdAt DESC, id DESC)',
       )
@@ -150,6 +172,7 @@ export class CloudCatalog {
     now: number,
     request?: InputScope,
     idempotencyKey?: string,
+    admin = false,
   ): CloudFile {
     nowValue(now)
     identity(creatorOwnerId, 'upload owner')
@@ -171,7 +194,10 @@ export class CloudCatalog {
       fail(400, 'Invalid filename')
     if (!Number.isSafeInteger(size) || size < 0)
       fail(400, 'Invalid upload size')
-    if (size > cloudLimits.maxFileBytes)
+    const quotaExempt = admin && !request
+    if (size > r2MaxFileBytes)
+      fail(413, 'File exceeds the R2 maximum object size')
+    if (!quotaExempt && size > cloudLimits.maxFileBytes)
       fail(413, 'File exceeds the 100 MB limit')
     const ownerId = request?.ownerId ?? creatorOwnerId
     return this.storage.transactionSync(() => {
@@ -208,14 +234,14 @@ export class CloudCatalog {
         }
       }
       const before = this.usage(),
-        after = before + size
+        after = before + (quotaExempt ? 0 : size)
       if (after > cloudLimits.capacityBytes)
         fail(507, 'Cloud storage capacity reached')
       const id = crypto.randomUUID(),
         key = 'files/' + id
       sql.exec(
-        `INSERT INTO cloud_files(id,key,ownerId,creatorOwnerId,requestId,name,size,state,createdAt,expiresAt,idempotencyKey)
-        VALUES(?,?,?,?,?,?,?,'reserved',?,?,?)`,
+        `INSERT INTO cloud_files(id,key,ownerId,creatorOwnerId,requestId,name,size,state,createdAt,expiresAt,idempotencyKey,quotaExempt)
+        VALUES(?,?,?,?,?,?,?,'reserved',?,?,?,?)`,
         id,
         key,
         ownerId,
@@ -226,6 +252,7 @@ export class CloudCatalog {
         now,
         now + cloudLimits.pendingMs,
         idempotencyKey ?? null,
+        quotaExempt ? 1 : 0,
       )
       sql.exec('UPDATE cloud_capacity SET used=? WHERE id=1', after)
       if (
@@ -361,7 +388,7 @@ export class CloudCatalog {
         fail(409, 'Upload completion claim is stale')
       this.storage.sql.exec(
         "UPDATE cloud_files SET state='ready',expiresAt=?,doneToken=?,claimToken=NULL,leaseUntil=0 WHERE id=?",
-        now + cloudLimits.retentionMs,
+        row.quotaExempt ? noFileExpiry : now + cloudLimits.retentionMs,
         token,
         id,
       )
@@ -467,10 +494,11 @@ export class CloudCatalog {
         )
       }
       this.storage.sql.exec('DELETE FROM cloud_files WHERE id=?', id)
-      this.storage.sql.exec(
-        'UPDATE cloud_capacity SET used=used-? WHERE id=1',
-        row.size,
-      )
+      if (!row.quotaExempt)
+        this.storage.sql.exec(
+          'UPDATE cloud_capacity SET used=used-? WHERE id=1',
+          row.size,
+        )
       return true
     })
   }

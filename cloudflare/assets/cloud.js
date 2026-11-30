@@ -1,18 +1,14 @@
 import { uploadFile } from './transfer-client.js'
 
 const id = (name) => document.getElementById(name)
-const { page, alias } = document.body.dataset
+const { cloudPage: page, alias = '' } =
+  document.querySelector('[data-cloud-page]').dataset
 const linkEndpoint = '/api/links/' + encodeURIComponent(alias)
 const activeUploads = new Set()
-let user = null
-let email = ''
 let editing = null
 let confirmation = null
 let filePages = 1
 let libraryVersion = 0
-let loadedFiles = []
-let loadedLinks = []
-let nextFileCursor = null
 
 function message(error) {
   return error instanceof Error
@@ -52,35 +48,10 @@ async function api(path, method = 'GET', values, signal) {
 function button(label, action) {
   const node = document.createElement('button')
   node.type = 'button'
-  node.className = 'text'
+  node.className = 'button'
   node.textContent = label
   node.addEventListener('click', action)
   return node
-}
-
-function anchor(label, href) {
-  const node = document.createElement('a')
-  node.href = href
-  node.textContent = label
-  return node
-}
-
-function row(name, detail, controls) {
-  const item = document.createElement('li')
-  const copy = document.createElement('div')
-  copy.className = 'row-copy'
-  const title = document.createElement('span')
-  title.className = 'line-label'
-  title.textContent = name
-  const metadata = document.createElement('p')
-  metadata.className = 'meta'
-  metadata.textContent = detail
-  copy.append(title, metadata)
-  const actions = document.createElement('div')
-  actions.className = 'actions'
-  actions.append(...controls)
-  item.append(copy, actions)
-  return item
 }
 
 function size(bytes) {
@@ -113,22 +84,6 @@ function linkPath(link) {
   )
 }
 
-function downloadPath(file) {
-  return '/api/transfers/files/' + encodeURIComponent(file.id) + '/download'
-}
-
-function showAuth(title, description) {
-  id('auth').hidden = false
-  id('auth-title').textContent = title
-  id('auth-lead').textContent = description
-  document.title = title + ' · lshare'
-}
-
-function updateAccount() {
-  id('address').textContent = user?.email || ''
-  id('account').hidden = !user
-}
-
 function withButton(node, action, fail = feedback) {
   if (node.disabled) return
   node.disabled = true
@@ -140,55 +95,44 @@ function withButton(node, action, fail = feedback) {
     .catch((error) => fail(error))
 }
 
-function wireAuth() {
-  const emailForm = id('email-form')
-  const codeForm = id('code-form')
-  const requestCode = async () => {
-    await api('/api/auth/start', 'POST', { email })
-    clearFeedback()
-    emailForm.hidden = true
-    codeForm.hidden = false
-    id('auth-title').textContent = 'Check your email'
-    id('auth-lead').textContent = 'We sent a sign-in code to ' + email + '.'
-    id('code').value = ''
-    id('code').focus()
-  }
-  emailForm.addEventListener('submit', (event) => {
-    event.preventDefault()
-    email = id('email').value.trim()
-    withButton(emailForm.querySelector('button'), requestCode)
+function wireWorkspace() {
+  const navigation = document.querySelector('[data-navigation]')
+  const app = document.querySelector('.app')
+  navigation?.addEventListener('click', () => {
+    const open = app.dataset.navigation !== 'open'
+    app.dataset.navigation = open ? 'open' : ''
+    navigation.setAttribute('aria-expanded', String(open))
   })
-  id('change-email').addEventListener('click', () => {
-    clearFeedback()
-    codeForm.hidden = true
-    emailForm.hidden = false
-    id('auth-title').textContent = 'Verify your email'
-    id('auth-lead').textContent =
-      'Enter the address where you want to receive your sign-in code.'
-    id('email').focus()
-  })
-  id('resend').addEventListener('click', () => {
-    withButton(id('resend'), async () => {
-      await requestCode()
-      id('notice').textContent = 'A new code was sent to ' + email + '.'
+  document
+    .querySelector('[data-open="transfers"]')
+    ?.addEventListener('click', () => {
+      const dialog = id('transfers')
+      const list = dialog.querySelector('[data-transfer-list]')
+      list.replaceChildren()
+      for (const upload of id('uploads')?.children ?? [])
+        list.append(
+          Object.assign(document.createElement('p'), {
+            textContent: upload.textContent,
+          }),
+        )
+      if (!list.childElementCount) {
+        const empty = document.createElement('p')
+        empty.className = 'quiet'
+        empty.textContent = 'No transfers in this session.'
+        list.append(empty)
+      }
+      dialog.showModal()
     })
-  })
-  codeForm.addEventListener('submit', (event) => {
-    event.preventDefault()
-    withButton(codeForm.querySelector('[type=submit]'), async () => {
-      await api('/api/auth/verify', 'POST', { email, code: id('code').value })
-      location.reload()
-    })
-  })
-  id('logout').addEventListener('click', () => {
-    if (activeUploads.size && !window.confirm('Cancel uploads and sign out?'))
-      return
-    withButton(id('logout'), async () => {
-      for (const controller of activeUploads) controller.abort()
+  document
+    .querySelector('#transfers [data-close]')
+    ?.addEventListener('click', () => id('transfers').close())
+  const logout = id('logout')
+  logout?.addEventListener('click', () =>
+    withButton(logout, async () => {
       await api('/api/auth/logout', 'POST', {})
-      location.reload()
-    })
-  })
+      location.assign('/login')
+    }),
+  )
 }
 
 function showEditor(file) {
@@ -222,118 +166,97 @@ function showConfirm(title, details, label, handler) {
   id('confirm').querySelector('[value=cancel]').focus()
 }
 
-function fileRow(file) {
-  return row(
-    file.name,
-    [size(file.size), expiry(file.expiresAt)].filter(Boolean).join(' · '),
-    [
-      button('Share', () => showEditor(file)),
-      anchor('Download', downloadPath(file)),
-      button('Delete', () =>
-        showConfirm(
-          'Delete file?',
-          'Deleting ' +
-            file.name +
-            ' also stops new downloads through its links.',
-          'Delete file',
-          async () => {
-            await api(
-              '/api/transfers/files/' + encodeURIComponent(file.id),
-              'DELETE',
-            )
-            id('notice').textContent = file.name + ' was deleted.'
-          },
-        ),
-      ),
-    ],
-  )
-}
-
-function shareRow(link, files) {
-  const path = linkPath(link)
-  const file = files.find((entry) => entry.id === link.fileId)
-  const active =
-    !link.revoked && (!link.expiresAt || link.expiresAt > Date.now())
-  const access = {
-    public: 'Anyone with the link',
-    verified: 'Verified email required',
-    password: 'Password required',
+async function readLibrary(cursor) {
+  const query = new URLSearchParams({ view: page })
+  if (cursor) query.set('cursor', cursor)
+  const response = await fetch('/_/library?' + query, { cache: 'no-store' })
+  if (!response.ok) {
+    const { error } = await response.json()
+    throw new Error(error || 'Unable to open your library. Try again.')
   }
-  const description = [
-    link.kind === 'request' ? 'Upload request' : file?.name || 'File download',
-    link.revoked ? 'Withdrawn' : access[link.access],
-    expiry(link.expiresAt),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const controls = active
-    ? [
-        anchor('Open', path),
-        button('Copy link', () =>
-          copyLink(new URL(path, location.origin).href, id('notice')),
-        ),
-        button('Withdraw', () =>
-          showConfirm(
-            'Withdraw link?',
-            'People who open ' +
-              path +
-              ' will no longer be able to start a transfer.',
-            'Withdraw link',
-            async () => {
-              await api('/api/shares/' + encodeURIComponent(link.id), 'DELETE')
-              id('notice').textContent = 'Link withdrawn.'
-            },
-          ),
-        ),
-      ]
-    : []
-  return row(path, description, controls)
+  const html = await response.text()
+  return new DOMParser().parseFromString(html, 'text/html')
 }
 
 async function refreshLibrary() {
   const version = ++libraryVersion
-  const [first, collection] = await Promise.all([
-    api('/api/transfers/files'),
-    api('/api/shares'),
-  ])
-  const files = [...first.files]
-  let cursor = first.nextCursor
-  for (let pageNumber = 1; cursor && pageNumber < filePages; pageNumber++) {
-    const page = await api(
-      '/api/transfers/files?' + new URLSearchParams({ cursor }),
-    )
-    if (version !== libraryVersion) return
-    files.push(...page.files)
-    cursor = page.nextCursor
+  const snapshot = await readLibrary()
+  const files = snapshot.getElementById('files')
+  if (files) {
+    for (
+      let number = 1;
+      files.dataset.nextCursor && number < filePages;
+      number++
+    ) {
+      if (version !== libraryVersion) return
+      const more = await readLibrary(files.dataset.nextCursor)
+      appendFiles(files, more.getElementById('files'))
+    }
   }
   if (version !== libraryVersion) return
-  loadedFiles = files
-  loadedLinks = collection.shares
-  nextFileCursor = cursor
-  renderLibrary()
+  if (files) {
+    id('file-contents').replaceWith(snapshot.getElementById('file-contents'))
+    id('more-files').hidden = !files.dataset.nextCursor
+  }
+  id('shared-links').replaceWith(snapshot.getElementById('shared-links'))
 }
 
-function renderLibrary() {
-  id('files').replaceChildren(...loadedFiles.map(fileRow))
-  id('links').replaceChildren(
-    ...loadedLinks.map((link) => shareRow(link, loadedFiles)),
-  )
-  id('more-files').hidden = !nextFileCursor
-  id('files-empty').hidden = !!loadedFiles.length
-  id('links-empty').hidden = !!loadedLinks.length
+function appendFiles(files, more) {
+  files.append(...more.children)
+  files.dataset.nextCursor = more.dataset.nextCursor ?? ''
 }
 
 async function loadMoreFiles() {
-  if (!nextFileCursor) return
+  const files = id('files')
+  const cursor = files.dataset.nextCursor
+  if (!cursor) return
   const version = libraryVersion
-  const more = await api(
-    '/api/transfers/files?' + new URLSearchParams({ cursor: nextFileCursor }),
-  )
+  const more = await readLibrary(cursor)
   if (version !== libraryVersion) return
-  loadedFiles.push(...more.files)
-  nextFileCursor = more.nextCursor
+  appendFiles(files, more.getElementById('files'))
   filePages++
-  renderLibrary()
+  id('more-files').hidden = !files.dataset.nextCursor
+  if (id('more-files').hidden)
+    files.lastElementChild?.querySelector('button')?.focus()
+}
+
+function handleLibraryClick(event) {
+  const control = event.target.closest('button')
+  if (!control) return
+  const file = control.closest('[data-file]')?.dataset
+  const link = control.closest('[data-link]')?.dataset
+  if (file && control.hasAttribute('data-file-share')) {
+    showEditor({ id: file.file, name: file.name })
+  } else if (file && control.hasAttribute('data-file-delete')) {
+    showConfirm(
+      'Delete file?',
+      'Deleting ' + file.name + ' also stops new downloads through its links.',
+      'Delete file',
+      async () => {
+        await api(
+          '/api/transfers/files/' + encodeURIComponent(file.file),
+          'DELETE',
+        )
+        id('notice').textContent = file.name + ' was deleted.'
+      },
+    )
+  } else if (link && control.hasAttribute('data-link-copy')) {
+    copyLink(new URL(link.path, location.origin).href, id('notice')).catch(
+      (e) => (id('notice').textContent = e.message),
+    )
+  } else if (link && control.hasAttribute('data-link-withdraw')) {
+    showConfirm(
+      'Withdraw link?',
+      'People who open ' +
+        link.path +
+        ' will no longer be able to start a transfer.',
+      'Withdraw link',
+      async () => {
+        await api('/api/shares/' + encodeURIComponent(link.link), 'DELETE')
+        id('notice').textContent = 'Link withdrawn.'
+      },
+    )
+  }
 }
 
 async function copyLink(url, status) {
@@ -351,7 +274,8 @@ async function copyLink(url, status) {
 }
 
 function wireEditor() {
-  id('more-files').addEventListener('click', () => {
+  id('cloud-library').addEventListener('click', handleLibraryClick)
+  id('more-files')?.addEventListener('click', () => {
     withButton(id('more-files'), loadMoreFiles)
   })
   id('new-request').addEventListener('click', () => showEditor(null))
@@ -360,7 +284,7 @@ function wireEditor() {
     id('password-field').hidden = !protectedLink
     id('share-password').required = protectedLink
   })
-  for (const close of document.querySelectorAll('[data-close]'))
+  for (const close of document.querySelectorAll('[data-cloud-close]'))
     close.addEventListener('click', () => id('editor').close())
   id('copy-created').addEventListener('click', () =>
     copyLink(id('created-url').value, id('copy-status')),
@@ -420,10 +344,9 @@ function wirePicker() {
   let busy = false
   function schedule(file) {
     const item = document.createElement('li')
+    item.className = 'transfer-item'
     const copy = document.createElement('div')
-    copy.className = 'queue-copy'
-    const title = document.createElement('span')
-    title.className = 'line-label'
+    const title = document.createElement('strong')
     title.textContent = file.name
     const state = document.createElement('p')
     state.className = 'meta'
@@ -509,25 +432,14 @@ function wirePicker() {
 }
 
 function prepareRecipient(link) {
-  const request = page === 'request'
-  if (link.kind !== (request ? 'request' : 'file'))
-    throw new Error('This link is unavailable.')
+  if (link.kind !== 'file') throw new Error('This link is unavailable.')
   if (!link.authorized && link.access === 'verified') {
-    showAuth(
-      'Verify your email',
-      request
-        ? 'Sign in to send files to this upload request.'
-        : 'Sign in to download this shared file.',
+    location.replace(
+      '/login?' + new URLSearchParams({ next: location.pathname }),
     )
     return
   }
   id('recipient').hidden = false
-  if (request) {
-    id('recipient-description').textContent =
-      'Files you add go to the person who sent this link. Only the recipient can see the collection.'
-    wirePicker()
-    return
-  }
   if (!link.authorized && link.access === 'password') {
     id('recipient-description').textContent =
       'Enter the password from the sender to download the file.'
@@ -557,26 +469,21 @@ function prepareRecipient(link) {
 }
 
 async function initialize() {
-  wireAuth()
+  wireWorkspace()
   id('retry-open').addEventListener('click', () => location.reload())
-  const current = await api('/api/auth/me')
-  user = current.user
-  updateAccount()
-  if (page !== 'home') {
+  if (page === 'request') wirePicker()
+  else if (page === 'share') {
     prepareRecipient(await api(linkEndpoint))
-  } else if (!user) {
-    showAuth('Sign in', 'Use your email to share or request files.')
-  } else {
-    await refreshLibrary()
-    id('workspace').hidden = false
+  } else if (page === 'home' || page === 'shares') {
     wireEditor()
-    wirePicker()
+    if (page === 'home') wirePicker()
   }
 }
 
 void initialize()
   .finally(() => {
-    id('loading').hidden = true
+    const loading = id('loading')
+    if (loading) loading.hidden = true
   })
   .catch((error) => {
     document.title = 'Unable to open · lshare'
