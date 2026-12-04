@@ -6,7 +6,7 @@ The same package provides a Workers entry point for `dl.ldev.cloud`. Both profil
 
 In Codex Cloud, Chromium and Firefox each passed five cloud scenarios against local workerd and a separate MinIO storage origin. The browsers downloaded the exact bytes of an 8 MiB + 59 byte file. The native smoke checked empty uploads, byte ranges and scheduled cleanup. A quota run reserved forty 100 MB uploads, observed a simulated warning at 3.6 GB and refused an extra byte at 4 GB. This run exercised storage reservations without allocating 4 GB of file payloads.
 
-The production Wrangler bundle passed a dry run. The self-hosted Docker image built and passed an HTTPS login, resumable upload, recipient range download and link revocation behind NGINX. Production DNS activation, external inbox delivery and the live R2 deployment require account access. The manual deployment workflow accepts private settings through the `cloudflare-production` environment.
+Cloudflare Workers Builds deployed Git commit `199825a` to `https://dl.ldev.cloud` using the pinned `cf` CLI. The live login page served the stylesheet from that build. The deployment retained the existing SQLite namespace, private R2 bucket and four runtime secrets. The self-hosted Docker image built and passed an HTTPS login, resumable upload, recipient range download and link revocation behind NGINX. The manual GitHub deployment workflow reads its provisioning credentials from the `cloudflare-production` environment. [Workers Builds settings](cloudflare.md#deploy-github-pushes-with-workers-builds)
 
 ## Self-hosted architecture
 
