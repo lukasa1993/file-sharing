@@ -53,7 +53,7 @@ In the Cloudflare dashboard, open **Workers & Pages → lshare → Settings → 
 
 Copy any existing `R2_JURISDICTION` and `CLOUD_ADMIN_EMAIL` settings into Workers Builds so the new version retains its bucket location and administrator. Cloudflare supplies the build's deployment credential. The Worker keeps its four existing runtime secrets on Cloudflare. Complete the initial resource provisioning below before connecting a fresh installation.
 
-Each push to `main` runs the Cloudflare tests, stages the web assets and builds with the pinned `cf` CLI. The deploy command publishes that build to `dl.ldev.cloud`. In the Worker's **Deployments** tab, match the build's Git commit to the push. [Cloudflare CLI deployments](https://developers.cloudflare.com/cf/projects/)
+Each push to `main` runs the Cloudflare tests, stages the web assets and builds with the pinned `cf` CLI. The deploy command publishes that build to `dl.ldev.cloud`. In the Worker's **Deployments** tab, match the build's Git commit to the push. If a manual build succeeds but a push never appears, check the **Cloudflare Workers and Pages** installation's repository access on GitHub. Cloudflare CLI sign-in and GitHub repository access are separate grants. [Cloudflare CLI deployments](https://developers.cloudflare.com/cf/projects/) · [GitHub App access](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/)
 
 ## Provision resources or deploy manually
 
