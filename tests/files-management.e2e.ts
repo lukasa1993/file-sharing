@@ -49,9 +49,6 @@ async function upload(
       buffer: Buffer.from(text),
     }),
   ])
-  const progress = screen.getByRole('dialog', 'Transfers')
-  await progress.getByRole('button', 'Close Transfers').tap()
-  await button(screen, 'Refresh files').tap()
   await entry(screen, name).waitFor()
 }
 async function download(screen: Screen, browser: Browser, name: string) {

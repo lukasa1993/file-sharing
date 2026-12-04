@@ -318,7 +318,55 @@ export type CloudPage = 'home' | 'shares' | 'admin' | 'account' | 'share'
 export type CloudFilePage = { files: FileInfo[]; nextCursor: string | null }
 export type CloudLibrary = CloudFilePage & { shares: OwnerShare[] }
 
-function fileRows({ files, nextCursor }: CloudFilePage) {
+const shareAccess = {
+  public: 'Anyone with the link',
+  verified: 'Verified email required',
+  password: 'Password required',
+}
+
+function linkStatus(link: OwnerShare, now: number) {
+  if (link.revoked) return 'Withdrawn'
+  if (link.expiresAt && link.expiresAt <= now) return 'Expired'
+  if (link.unavailable) return 'File unavailable'
+  return 'Active'
+}
+
+function fileLinks(name: string, links: OwnerShare[] | undefined, now: number) {
+  if (!links?.length) return null
+  return (
+    <details class="entry-links">
+      <summary
+        aria-label={'Shared links for ' + name + ' (' + links.length + ')'}
+      >
+        {icon('share', 14)}
+        {links.length} shared {links.length === 1 ? 'link' : 'links'}
+        {icon('down', 12)}
+      </summary>
+      <ul>
+        {links.map((link) => (
+          <li>
+            <a href={'#share-' + link.id} title={'Manage ' + link.href}>
+              {link.href}
+            </a>
+            <span>
+              {shareAccess[link.access]} · {linkStatus(link, now)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function fileRows({ files, nextCursor, shares }: CloudLibrary) {
+  const linksByFile = new Map<string, OwnerShare[]>()
+  for (const link of shares) {
+    if (!link.fileId) continue
+    const links = linksByFile.get(link.fileId) ?? []
+    links.push(link)
+    linksByFile.set(link.fileId, links)
+  }
+  const now = Date.now()
   return (
     <ul
       class="cloud-rows file-table"
@@ -329,10 +377,15 @@ function fileRows({ files, nextCursor }: CloudFilePage) {
       {files.map((file) => (
         <li
           class="file-row cloud-row cloud-file-row"
+          id={'file-' + file.id}
+          tabindex={-1}
           data-file={file.id}
           data-name={file.name}
         >
-          <span class="entry-name">{entryLabel(file.name)}</span>
+          <div class="entry-identity">
+            <span class="entry-name">{entryLabel(file.name)}</span>
+            {fileLinks(file.name, linksByFile.get(file.id), now)}
+          </div>
           <span class="entry-size">
             {sizeLabel(file.size)}
             {file.expiresAt ? ' · Expires ' + dateLabel(file.expiresAt) : null}
@@ -364,11 +417,6 @@ function fileRows({ files, nextCursor }: CloudFilePage) {
 function shareRows(library: CloudLibrary, standalone: boolean) {
   const names = new Map(library.files.map((file) => [file.id, file.name]))
   const now = Date.now()
-  const access = {
-    public: 'Anyone with the link',
-    verified: 'Verified email required',
-    password: 'Password required',
-  }
   return (
     <section
       id="shared-links"
@@ -379,53 +427,82 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
       {standalone ? null : <h2>Shared links</h2>}
       {library.shares.length ? (
         <ul class="cloud-rows file-table" id="links">
-          {library.shares.map((link) => (
-            <li
-              class="file-row cloud-row"
-              data-link={link.id}
-              data-path={link.href}
-            >
-              <div class="entry-name">
-                <span class="entry-icon">
-                  {icon(link.kind === 'request' ? 'upload' : 'share', 20)}
-                </span>
-                <span>
-                  <span class="cloud-link-title">
-                    {link.kind === 'request'
-                      ? 'Upload request'
-                      : names.get(link.fileId ?? '') || 'File download'}
+          {library.shares.map((link) => {
+            const status = linkStatus(link, now)
+            const fileLocation =
+              link.fileId && !link.unavailable
+                ? (names.has(link.fileId)
+                    ? standalone
+                      ? '/_/files'
+                      : ''
+                    : '/_/files?' +
+                      new URLSearchParams({ focus: link.fileId })) +
+                  '#file-' +
+                  link.fileId
+                : null
+            const title =
+              link.kind === 'request'
+                ? 'Upload request'
+                : (link.fileName ??
+                  names.get(link.fileId ?? '') ??
+                  'File unavailable')
+            return (
+              <li
+                class="file-row cloud-row"
+                id={'share-' + link.id}
+                tabindex={-1}
+                data-link={link.id}
+                data-path={link.href}
+              >
+                <div class="entry-name">
+                  <span class="entry-icon">
+                    {icon(link.kind === 'request' ? 'upload' : 'share', 20)}
                   </span>
-                  <small class="meta">
-                    {[
-                      link.revoked ? 'Withdrawn' : access[link.access],
-                      link.expiresAt
-                        ? (link.expiresAt <= now ? 'Expired ' : 'Expires ') +
-                          dateLabel(link.expiresAt)
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </small>
-                  <small class="meta cloud-path" title={link.href}>
-                    {link.href}
-                  </small>
-                </span>
-              </div>
-              {!link.revoked && (!link.expiresAt || link.expiresAt > now) ? (
-                <div class="actions">
-                  <a class="button" href={link.href}>
-                    Open
-                  </a>
-                  <button type="button" data-link-copy>
-                    Copy link
-                  </button>
-                  <button type="button" data-link-withdraw>
-                    Withdraw
-                  </button>
+                  <span>
+                    <span class="cloud-link-title">
+                      {fileLocation ? (
+                        <a href={fileLocation}>{title}</a>
+                      ) : (
+                        title
+                      )}
+                    </span>
+                    <small class="meta">
+                      {[
+                        shareAccess[link.access],
+                        status === 'Expired' ? '' : status,
+                        link.expiresAt
+                          ? (link.expiresAt <= now ? 'Expired ' : 'Expires ') +
+                            dateLabel(link.expiresAt)
+                          : 'No expiry',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
+                    <small class="meta cloud-path" title={link.href}>
+                      {link.href}
+                    </small>
+                  </span>
                 </div>
-              ) : null}
-            </li>
-          ))}
+                {!link.revoked ? (
+                  <div class="actions">
+                    {status === 'Active' ? (
+                      <>
+                        <a class="button" href={link.href}>
+                          Open
+                        </a>
+                        <button type="button" data-link-copy>
+                          Copy link
+                        </button>
+                      </>
+                    ) : null}
+                    <button type="button" data-link-withdraw>
+                      Withdraw
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            )
+          })}
         </ul>
       ) : standalone ? (
         empty(

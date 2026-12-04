@@ -338,7 +338,20 @@ export class CloudTransferAdapter implements TransferAdapter {
       before = { createdAt, id: match[2] }
     }
     const now = this.now()
-    const rows = this.catalog.list(this.actor.id, now, limit, before)
+    const focusedId = !before && url.searchParams.get('focus')
+    const focused = focusedId ? this.catalog.ready(focusedId, now) : null
+    if (focusedId && (!focused || focused.ownerId !== this.actor.id))
+      throw missing()
+    const rows = this.catalog.list(
+      this.actor.id,
+      now,
+      limit,
+      before ?? focused ?? undefined,
+    )
+    if (focused) {
+      rows.unshift(focused)
+      if (rows.length > limit) rows.pop()
+    }
     const last = rows.at(-1)
     const more =
       rows.length === limit &&

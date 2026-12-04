@@ -41,8 +41,7 @@ afterEach(() => {
   for (const db of reads.splice(0)) db.close()
 })
 
-function fixture(clock?: Clock.Clock) {
-  const db = new Database(':memory:')
+function fixture(clock?: Clock.Clock, db = new Database(':memory:')) {
   reads.push(db)
   db.exec('PRAGMA foreign_keys = ON')
   const users = new Map([
@@ -154,6 +153,104 @@ describe('share management', () => {
     expect(
       db.query('SELECT event FROM share_history ORDER BY sequence').all(),
     ).toEqual([{ event: 'create' }, { event: 'revoke' }])
+  })
+
+  test('indexes exact share targets across upgrades, retargets and revocations', async () => {
+    const { service, db } = fixture()
+    const selected = await service.save(owner, {
+      ...createInput,
+      alias: 'packet',
+      targets: [ref, selection],
+    })
+    await service.save(owner, { ...createInput, alias: 'only-notes' })
+    await service.save(other, { ...createInput, alias: 'other-link' })
+    const request = await service.save(owner, {
+      alias: 'incoming',
+      targets: [folder],
+      kind: 'upload',
+    })
+    // Simulate the previous schema with shares already on disk.
+    db.exec(
+      'DROP TRIGGER share_targets_insert; DROP TRIGGER share_targets_update; DROP TABLE share_targets',
+    )
+    const {
+      service: store,
+      entries,
+      users,
+      suspended,
+    } = fixture(undefined, Database.deserialize(db.serialize()))
+    const [notes] = entries
+    if (!notes) throw new Error('Missing fixture entry')
+    const nested = {
+      ...notes,
+      ref: { mountId: folder.mountId, segments: ['photos', notes.name] },
+    }
+    const elsewhere = {
+      ...notes,
+      ref: { mountId: 'another', segments: ref.segments },
+    }
+    const matches = () =>
+      store.linksForEntries(owner, [...entries, nested, elsewhere])
+    expect(
+      matches()
+        .get(ref)
+        ?.map((link) => link.alias),
+    ).toEqual(['only-notes', 'packet'])
+    expect(
+      matches()
+        .get(selection)
+        ?.map((link) => link.id),
+    ).toEqual([selected.id])
+    expect(
+      matches()
+        .get(folder)
+        ?.map((link) => link.id),
+    ).toEqual([request.id])
+    expect(matches().has(elsewhere.ref)).toBe(false)
+    expect(matches().has(nested.ref)).toBe(false)
+    users.set('admin', { id: 'admin', username: 'admin', admin: true })
+    expect(
+      store
+        .linksForEntries(
+          { id: 'admin', username: 'admin', admin: true },
+          entries,
+        )
+        .get(ref),
+    ).toHaveLength(3)
+    suspended.add('notes.txt')
+    expect(matches().has(ref)).toBe(false)
+    expect(
+      store
+        .list(owner)
+        .find((link) => link.id === selected.id)
+        ?.items.map((item) => item.ref),
+    ).toEqual([selection])
+    suspended.clear()
+    await store.save(
+      owner,
+      { targets: [selection], confirmPublic: true, alias: 'renamed' },
+      selected.id,
+    )
+    expect(
+      matches()
+        .get(ref)
+        ?.map((link) => link.alias),
+    ).toEqual(['only-notes'])
+    store.batch(owner, { operation: 'disable', ids: [selected.id] })
+    expect(matches().get(selection)).toMatchObject([
+      { alias: 'renamed', status: 'Disabled' },
+    ])
+    const replacement = { ...notes, version: 'different' }
+    expect(store.linksForEntries(owner, [replacement]).get(ref)).toMatchObject([
+      { status: 'Target changed' },
+    ])
+    notes.version = replacement.version
+    const list = await store.workspaceLinks(owner, new AbortController().signal)
+    expect(list.find((link) => link.alias === 'only-notes')?.status).toBe(
+      'Target changed',
+    )
+    store.revokeOwned(owner, selected.id)
+    expect(matches().has(selection)).toBe(false)
   })
 
   test('requires explicit public confirmation and rejects unavailable aliases and ambiguous selections', async () => {

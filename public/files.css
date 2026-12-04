@@ -579,6 +579,65 @@ time {
   border-bottom: 1px solid var(--stroke);
   background: var(--rail);
 }
+.entry-identity {
+  min-width: 0;
+  max-width: 100%;
+}
+.entry-links {
+  color: var(--secondary);
+  font-size: 0.82rem;
+}
+.entry-links summary,
+.share-items summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--accent);
+}
+.entry-links summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+}
+.entry-links summary::-webkit-details-marker {
+  display: none;
+}
+.entry-links[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.entry-identity:has(.entry-links) {
+  padding-block: 5px;
+}
+.entry-identity .entry-links {
+  margin-inline-start: 47px;
+}
+.entry-identity:has(.entry-links) .entry-name {
+  min-height: 32px;
+}
+.entry-links ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.entry-links li {
+  padding-block: 5px;
+}
+.entry-links a,
+.entry-links li span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.entry-links a {
+  color: var(--accent);
+}
+[data-display='grid'] .entry-links {
+  margin-inline-start: 0;
+}
+.file-row:target,
+.share-record:target {
+  background: var(--active);
+  scroll-margin-block: 24px;
+}
 .file-head .sort-asc,
 .file-head .sort-desc {
   display: inline-flex;
@@ -961,6 +1020,189 @@ dd {
 }
 [data-form-error] {
   margin: 12px 0;
+}
+.share-list {
+  margin-top: 18px;
+}
+.share-columns,
+.share-record {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 0.9fr) minmax(0, 1.3fr) 7.4rem;
+  column-gap: 16px;
+}
+.share-columns {
+  padding: 9px 10px;
+  background: var(--rail);
+  border-block: 1px solid var(--stroke);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.share-columns span:first-child {
+  grid-column: 2;
+}
+.share-record {
+  padding: 18px 10px;
+  align-items: start;
+  row-gap: 8px;
+  border-bottom: 1px solid var(--stroke);
+}
+.share-record > input {
+  margin: 8px 0 0;
+}
+.share-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+.share-target strong,
+.share-target small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.share-target strong {
+  font-size: 0.94rem;
+}
+.share-target:hover strong {
+  text-decoration: underline;
+}
+.share-items summary {
+  margin: 4px 0 0 45px;
+  padding-block: 4px;
+  font-size: 0.82rem;
+}
+.share-items details .share-target {
+  margin-top: 8px;
+}
+.share-target small,
+.share-info small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.share-alias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.share-alias strong {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.share-status {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.share-status[data-status='Active'] {
+  color: var(--picture-ink);
+}
+.share-status[data-status='Target changed'],
+.share-status[data-status='Unavailable'],
+.share-status[data-status='Expired'] {
+  color: var(--danger);
+}
+.share-info p {
+  margin: 3px 0 0;
+  color: var(--secondary);
+  font-size: 0.86rem;
+}
+.share-info {
+  overflow-wrap: anywhere;
+}
+.share-actions {
+  grid-column: 3 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.share-actions button {
+  min-height: 30px;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 0.82rem;
+}
+.share-actions button:hover {
+  text-decoration: underline;
+}
+.share-copy {
+  justify-self: end;
+}
+.share-list .batch-share-tools {
+  padding-block: 10px;
+}
+.folder-uploads {
+  margin-block: 0 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.folder-uploads [data-transfer-list] {
+  max-height: min(38vh, 24rem);
+  overflow: auto;
+}
+.upload-summary[data-single] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.upload-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.folder-uploads h2 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+.folder-uploads .transfer-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: center;
+}
+.folder-uploads .transfer-item > div {
+  grid-area: 1 / 2 / 4 / 3;
+}
+.folder-uploads .transfer-item > progress,
+.folder-uploads .transfer-item > small {
+  grid-column: 1;
+}
+.folder-uploads .transfer-item > [role='alert'] {
+  grid-column: 1 / -1;
+}
+.folder-uploads .transfer-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+@media (max-width: 780px) {
+  .share-columns {
+    display: none;
+  }
+  .share-record {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+  .share-record:first-of-type {
+    border-top: 1px solid var(--stroke);
+  }
+  .share-copy {
+    grid-area: 1 / 3;
+  }
+  .share-info,
+  .share-actions {
+    grid-column: 2 / -1;
+  }
+  .share-actions button {
+    min-height: 40px;
+  }
+  .entry-identity .entry-links {
+    margin-inline-start: 0;
+  }
 }
 .record-name {
   min-width: 0;

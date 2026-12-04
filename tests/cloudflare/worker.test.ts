@@ -106,6 +106,19 @@ test('the library document and paginated fragments render private file rows on t
           expiresAt: null,
         },
       ],
+      ...(more && url.searchParams.get('include') === 'shares'
+        ? {
+            shares: [
+              {
+                id: 'link',
+                fileId: 'id',
+                href: '/s/second-page',
+                access: 'verified',
+                kind: 'file',
+              },
+            ],
+          }
+        : {}),
       nextCursor: more ? null : 'page-two',
     })
   })
@@ -120,7 +133,9 @@ test('the library document and paginated fragments render private file rows on t
   const more = await owner.send('/_/library?cursor=page-two', init)
   expect(more.status).toBe(200)
   expect(more.headers.get('Cache-Control')).toBe('no-store')
-  expect(await more.text()).toContain('Other file.txt')
+  const fragment = await more.text()
+  expect(fragment).toContain('Other file.txt')
+  expect(fragment).toContain('/s/second-page')
   expect(
     owner.requests.filter(
       (request) => new URL(request.url).pathname === '/api/shares',

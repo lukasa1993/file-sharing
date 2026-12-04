@@ -52,10 +52,16 @@ async function readLibrary(
     }
     return response.json<Data>()
   }
-  const search = cursor ? '?' + new URLSearchParams({ cursor }) : ''
+  if (cursor)
+    return read<CloudLibrary>(
+      '/api/transfers/files?' +
+        new URLSearchParams({ cursor, include: 'shares' }),
+    )
+  const focus = new URL(request.url).searchParams.get('focus')
+  const search = focus ? '?' + new URLSearchParams({ focus }) : ''
   const [files, links] = await Promise.all([
     read<CloudFilePage>('/api/transfers/files' + search),
-    cursor ? { shares: [] } : read<{ shares: OwnerShare[] }>('/api/shares'),
+    read<{ shares: OwnerShare[] }>('/api/shares'),
   ])
   return { ...files, shares: links.shares }
 }

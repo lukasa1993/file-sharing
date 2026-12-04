@@ -343,7 +343,7 @@ async function submitShare(f) {
     body,
   )
   copiedUrl = new URL('/' + result.alias, location.origin).href
-  if (editId) await refresh()
+  await refresh()
   const url = $('[data-share-url]')
   url.value = copiedUrl
   setLabel($('#share-result'), '[data-copy-result]', '')
@@ -513,6 +513,13 @@ export async function activate(action, rows, archiveFormat = 'tar') {
       dd.textContent = value
       dl.append(dt, dd)
     }
+    const row = all('.file-row').find(
+      (node) => refKey(rowEntry(node).ref) === refKey(first.ref),
+    )
+    const links = row?.querySelector('.entry-links ul')
+    $('[data-details-links]').replaceChildren(
+      links?.cloneNode(true) ?? 'No shared links you can manage.',
+    )
     show('details')
   }
 }

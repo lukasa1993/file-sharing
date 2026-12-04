@@ -178,18 +178,36 @@ export async function cloudApi(
       return await services.identity.handle(request, env, peer)
     const actor = await services.identity.current(request)
     if (path.startsWith('/api/transfers/')) {
+      const owner = requireUser(actor)
       const adapter = new CloudTransferAdapter(
         services.catalog,
         services.r2,
         services.sharing,
-        requireUser(actor),
+        owner,
       )
+      if (
+        request.method === 'GET' &&
+        path === '/api/transfers/files' &&
+        url.searchParams.get('include') === 'shares'
+      ) {
+        const page = await adapter.list(url)
+        const shares = services.sharing.libraryLinks(
+          owner,
+          Date.now(),
+          page.files.map((file) => file.id),
+        )
+        return Response.json(
+          { ...page, shares: shares.map(portableShare) },
+          { headers: { 'Cache-Control': 'no-store' } },
+        )
+      }
       return await transferApi(request, adapter)
     }
     if (path === '/api/shares' || path.startsWith('/api/shares/')) {
       const owner = requireUser(actor)
       return await ownerShareApi(request, {
-        list: () => services.sharing.list(owner).map(portableShare),
+        list: () =>
+          services.sharing.libraryLinks(owner, Date.now()).map(portableShare),
         create: async ({ target, confirmPublic, ...input }) => {
           if (target !== undefined)
             throw invalid('Cloud upload requests have no storage folder.')

@@ -34,7 +34,7 @@ import {
   openSaved,
   prefs,
 } from './actions.js'
-import { initUploads } from './uploads.js'
+import { initUploads, renderTransfers } from './uploads.js'
 
 let anchorIndex = -1
 let anchorSelection = new Set()
@@ -131,7 +131,8 @@ function internal(a) {
   )
     return false
   return (
-    /^\/_\/(files|shares|trash|admin|account)\/?$/.test(a.pathname) && !a.hash
+    /^\/_\/(files|shares|trash|admin|account)\/?$/.test(a.pathname) &&
+    (!a.hash || /^#(entry|share)-/.test(a.hash))
   )
 }
 // Only expanded directories request an authorized listing. Add at most one
@@ -262,7 +263,10 @@ document.addEventListener('click', (e) => {
   if (b?.dataset.open) {
     const name = b.dataset.open
     if (['favorites', 'recent'].includes(name)) guard(openSaved(name))
-    else show(name)
+    else {
+      show(name)
+      if (name === 'transfers') renderTransfers()
+    }
     return
   }
   if (b?.dataset.view) {
@@ -307,7 +311,7 @@ document.addEventListener('click', (e) => {
     e.button === 0 &&
     row &&
     !b &&
-    !target.closest('label') &&
+    !target.closest('label, .entry-links') &&
     (e.ctrlKey || e.metaKey || e.shiftKey)
   ) {
     e.preventDefault()
@@ -469,27 +473,71 @@ document.addEventListener('drop', (e) => {
     }
   }
 })
-let changedFolder
-function refreshUploadedFolder() {
-  if (!changedFolder || document.querySelector('dialog[open]')) return
+// Refresh only the listing when an upload publishes. Leave the queue, dialogs,
+// search field and scroll position in place while the owner keeps working.
+let listingRevision = 0
+async function refreshUploadedFolder(folder) {
+  const current = manager()
   const ref = currentRef()
-  const folder = changedFolder
-  changedFolder = undefined
   if (
-    ref?.mountId === folder.mount &&
-    JSON.stringify(ref.segments) === JSON.stringify(folder.parent)
+    !ref ||
+    folder.mount !== ref.mountId ||
+    JSON.stringify(folder.parent) !== JSON.stringify(ref.segments)
   )
-    guard(refresh())
-}
-document.addEventListener('close', refreshUploadedFolder, true)
-window.addEventListener('transfer-complete', (event) => {
-  const folder = event.detail
-  const ref = currentRef()
+    return
+  const revision = ++listingRevision
+  const response = await fetch(location.href, {
+    cache: 'no-store',
+    headers: { Accept: 'text/html' },
+  })
+  if (!response.ok)
+    throw new Error('Upload completed. Refresh the folder to see its contents.')
+  const doc = new DOMParser().parseFromString(
+    await response.text(),
+    'text/html',
+  )
+  if (revision !== listingRevision || current !== manager()) return
+  const next = doc.querySelector('#file-manager')
+  const table = current.querySelector('.file-table')
+  const replacement = next?.querySelector('.file-table')
   if (
-    ref?.mountId === folder.mount &&
-    JSON.stringify(ref.segments) === JSON.stringify(folder.parent)
-  ) {
-    changedFolder = folder
-    refreshUploadedFolder()
+    !table ||
+    !replacement ||
+    next.closest('[data-account]').dataset.account !==
+      current.closest('[data-account]').dataset.account
+  )
+    return
+  // Keep open link disclosures and an in-progress inline rename on existing rows.
+  const oldRows = new Map(all('.file-row', table).map((row) => [row.id, row]))
+  const focus = document.activeElement
+  for (const row of all('.file-row', replacement)) {
+    const old = oldRows.get(row.id)
+    if (old && old.dataset.entry === row.dataset.entry) row.replaceWith(old)
   }
-})
+  const paging = current.querySelector('.paging')
+  paging?.remove()
+  table.replaceWith(replacement)
+  const nextPaging = next.querySelector('.paging')
+  if (nextPaging) replacement.after(nextPaging)
+  current
+    .querySelector('.folder-summary')
+    .replaceWith(next.querySelector('.folder-summary'))
+  applyPrefs()
+  syncSelection()
+  if (
+    focus !== document.body &&
+    focus.isConnected &&
+    document.activeElement !== focus
+  )
+    focus.focus({ preventScroll: true })
+}
+document.addEventListener(
+  'close',
+  (event) => {
+    if (event.target.id === 'transfers') renderTransfers()
+  },
+  true,
+)
+window.addEventListener('transfer-complete', (event) =>
+  guard(refreshUploadedFolder(event.detail)),
+)

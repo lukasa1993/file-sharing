@@ -285,7 +285,6 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       buffer: bytes,
     })
     await screen.getByText(/Completed ·/).waitFor()
-    await screen.getByRole('button', 'Close Transfers').tap()
     await screen
       .getByRole('button', 'Actions for ' + replacement, { exact: true })
       .waitFor()

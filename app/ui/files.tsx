@@ -1,5 +1,7 @@
 /** @jsxImportSource remix/component */
 import type { Action, Entry, ResourceRef } from '../contracts'
+import type { EntryShare, ShareStore } from '../shares/store'
+import { fileId } from '../transfers/file-id'
 import { archiveFormats } from '../archive-formats'
 import {
   appShell,
@@ -17,22 +19,40 @@ import {
   type MountView,
 } from './base'
 
-export type ShareView = {
-  id: string
-  alias: string
-  kind: 'upload' | 'download'
-  access: string
-  mode: string
-  enabled: boolean
-  expiresAt?: number | string | null
-  maxBytes?: number | null
-  maxDownloads?: number | null
-  bytesPerSecond?: number | null
-  latestAtPath?: boolean
-  ownerId?: string
-  targets: ResourceRef[]
-  broken?: boolean
-  status?: string
+type ShareView = ReturnType<ShareStore['list']>[number]
+const accessLabel = {
+  public: 'Anyone with the link',
+  authenticated: 'Signed-in users',
+  password: 'Password protected',
+}
+function entryLinks(name: string, links: EntryShare[] | undefined) {
+  if (!links?.length) return null
+  return (
+    <details class="entry-links">
+      <summary
+        aria-label={'Shared links for ' + name + ' (' + links.length + ')'}
+      >
+        {icon('share', 14)}
+        {links.length} shared {links.length === 1 ? 'link' : 'links'}
+        {icon('down', 12)}
+      </summary>
+      <ul>
+        {links.map((link) => (
+          <li>
+            <a
+              href={'/_/shares#share-' + link.id}
+              title={'Manage /' + link.alias}
+            >
+              /{link.alias}
+            </a>
+            <span>
+              {accessLabel[link.access]} · {link.status}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
 }
 type ShareOwner = { id: string; username: string }
 export function shareEditor(
@@ -266,7 +286,8 @@ function operationsDialog() {
 export type FilesPage = Shell & {
   currentMount?: MountView
   ref: ResourceRef
-  entries: Entry[]
+  entries: (Entry & { links?: EntryShare[] })[]
+  folderLinks?: EntryShare[]
   permissions?: Action[]
   error?: string
   query?: string
@@ -422,6 +443,7 @@ export async function renderFiles(page: FilesPage) {
           </>
         ) : null}
       </div>
+      {entryLinks(page.ref.segments.at(-1) || label, page.folderLinks)}
       {page.error ? (
         <div role="alert">
           {empty('Storage unavailable', page.error, 'storage')}
@@ -490,6 +512,16 @@ export async function renderFiles(page: FilesPage) {
               </div>
             </div>
           </div>
+          <section
+            class="folder-uploads"
+            aria-label="Uploads to this folder"
+            data-folder-uploads
+            hidden
+          >
+            <h2>Uploads to this folder</h2>
+            <p class="upload-summary" role="status" data-upload-status></p>
+            <div data-transfer-list></div>
+          </section>
           <div class="selection-tools" data-selection-tools hidden>
             <strong data-selection-count></strong>
             {action('share', 'Share', 'share')}
@@ -552,6 +584,8 @@ export async function renderFiles(page: FilesPage) {
                 return (
                   <div
                     class="file-row"
+                    id={'entry-' + fileId(entry.ref)}
+                    tabindex={-1}
                     data-entry={JSON.stringify({
                       ref: entry.ref,
                       name: entry.name,
@@ -569,16 +603,21 @@ export async function renderFiles(page: FilesPage) {
                         data-select
                       />
                     </label>
-                    <a
-                      class="entry-name"
-                      href={href}
-                      data-directory={
-                        entry.kind === 'directory' ? 'true' : undefined
-                      }
-                      data-preview={entry.kind === 'file' ? 'true' : undefined}
-                    >
-                      {entryLabel(entry.name, entry.kind === 'directory')}
-                    </a>
+                    <div class="entry-identity">
+                      <a
+                        class="entry-name"
+                        href={href}
+                        data-directory={
+                          entry.kind === 'directory' ? 'true' : undefined
+                        }
+                        data-preview={
+                          entry.kind === 'file' ? 'true' : undefined
+                        }
+                      >
+                        {entryLabel(entry.name, entry.kind === 'directory')}
+                      </a>
+                      {entryLinks(entry.name, entry.links)}
+                    </div>
                     <span class="entry-size">
                       {entry.kind === 'directory' ? '—' : sizeLabel(entry.size)}
                     </span>
@@ -719,7 +758,11 @@ export async function renderFiles(page: FilesPage) {
       {dialog(
         'details',
         'File details',
-        <dl class="details-list" data-details></dl>,
+        <div>
+          <dl class="details-list" data-details></dl>
+          <h3>Shared links</h3>
+          <div class="entry-links" data-details-links></div>
+        </div>,
       )}
       {dialog(
         'bulk-rename',
@@ -758,34 +801,75 @@ export async function renderFiles(page: FilesPage) {
     page.theme,
   )
 }
-function shareTargetLabel(targets: ResourceRef[], mounts: MountView[]) {
-  const first = targets[0]
-  if (!first) return 'No files'
-  const name =
-    first.segments.at(-1) ||
-    mounts.find((m) => m.id === first.mountId)?.label ||
-    first.mountId
-  return targets.length > 1
-    ? name + ' and ' + (targets.length - 1) + ' more'
-    : name
+function targetLocation(ref: ResourceRef, kind: Entry['kind']) {
+  if (kind === 'directory') return refUrl('/_/files', ref)
+  const folder = { mountId: ref.mountId, segments: ref.segments.slice(0, -1) }
+  return (
+    refUrl('/_/files', folder) +
+    '&focus=' +
+    encodeURIComponent(ref.segments.at(-1) || '') +
+    '#entry-' +
+    fileId(ref)
+  )
+}
+function sharedItems(s: ShareView, mounts: MountView[]) {
+  const itemLink = ({ ref, kind }: ShareView['items'][number]) => {
+    const mount = mounts.find((m) => m.id === ref.mountId)?.label ?? ref.mountId
+    const name = ref.segments.at(-1) || mount
+    const path = [mount, ...ref.segments.slice(0, -1)].join(' / ')
+    return (
+      <a class="share-target" href={targetLocation(ref, kind)}>
+        {entryBadge(name, kind === 'directory')}
+        <span>
+          <strong>{name}</strong>
+          <small>{ref.segments.length ? path : 'Storage root'}</small>
+        </span>
+      </a>
+    )
+  }
+  const [first, ...rest] = s.items
+  if (!first) return <span class="quiet">Item unavailable</span>
+  return (
+    <div class="share-items">
+      {itemLink(first)}
+      {rest.length ? (
+        <details>
+          <summary>
+            {rest.length} more {rest.length === 1 ? 'item' : 'items'}
+          </summary>
+          {rest.map(itemLink)}
+        </details>
+      ) : null}
+    </div>
+  )
 }
 export async function renderShares(
   page: Shell & { shares: ShareView[]; owners?: ShareOwner[] },
 ) {
+  const ownerNames = new Map(
+    page.owners?.map((owner) => [owner.id, owner.username]),
+  )
   const body = (
     <section>
       <p class="folder-summary">
         {page.shares.length} {page.shares.length === 1 ? 'link' : 'links'}
       </p>
       {page.shares.length ? (
-        <div class="records">
+        <div class="share-list">
           <div class="batch-share-tools" hidden>
             <span data-share-total></span>
             <button data-share-batch="disable">Disable selected</button>
             <button data-share-batch="revoke">Revoke selected</button>
           </div>
+          <div class="share-columns" aria-hidden="true">
+            <span>Shared items</span>
+            <span>Link and access</span>
+          </div>
           {page.shares.map((s) => (
             <article
+              class="share-record"
+              id={'share-' + s.id}
+              tabindex={-1}
               data-share-record={JSON.stringify({
                 id: s.id,
                 alias: s.alias,
@@ -808,30 +892,52 @@ export async function renderShares(
                 value={s.id}
                 aria-label={'Select /' + s.alias}
               />
-              <div class="record-icon">
-                {icon(s.kind === 'upload' ? 'upload' : 'share')}
-              </div>
-              <div class="record-name">
-                <strong>{shareTargetLabel(s.targets, page.mounts)}</strong>
+              {sharedItems(s, page.mounts)}
+              <div class="share-info">
+                <div class="share-alias">
+                  <strong>/{s.alias}</strong>
+                  <span class="share-status" data-status={s.status}>
+                    {s.status}
+                  </span>
+                </div>
+                <p>
+                  {s.targetType === 'request'
+                    ? 'Upload request'
+                    : s.targetType === 'folder'
+                      ? 'Folder link'
+                      : s.targetType === 'selection'
+                        ? 'File selection'
+                        : s.mode === 'direct'
+                          ? 'Direct download'
+                          : 'Download page'}{' '}
+                  · {accessLabel[s.access]}
+                </p>
                 <small>
-                  /{s.alias} ·{' '}
-                  {s.kind === 'upload' ? 'Upload request' : 'Download'} ·{' '}
-                  {s.access} ·{' '}
-                  {s.status ||
-                    (s.broken
-                      ? 'Broken'
-                      : !s.enabled
-                        ? 'Disabled'
-                        : s.expiresAt &&
-                            new Date(s.expiresAt).getTime() <= Date.now()
-                          ? 'Expired'
-                          : 'Active')}
+                  {s.expiresAt
+                    ? 'Expires ' + dateLabel(s.expiresAt)
+                    : 'No expiry'}
+                  {s.maxDownloads
+                    ? ' · ' +
+                      s.maxDownloads +
+                      (s.maxDownloads === 1
+                        ? ' download allowed'
+                        : ' downloads allowed')
+                    : ''}
+                  {s.maxBytes
+                    ? ' · ' + sizeLabel(s.maxBytes) + ' upload limit'
+                    : ''}
+                  {page.owners
+                    ? ' · ' +
+                      (ownerNames.has(s.ownerId)
+                        ? 'Owned by ' + ownerNames.get(s.ownerId)
+                        : 'Owner unavailable')
+                    : ''}
                 </small>
               </div>
-              <div class="record-actions">
-                <button type="button" data-copy-share>
-                  {icon('copy', 15)}Copy link
-                </button>
+              <button class="share-copy" type="button" data-copy-share>
+                {icon('copy', 15)}Copy link
+              </button>
+              <div class="share-actions">
                 <button type="button" data-share-history>
                   History
                 </button>

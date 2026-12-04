@@ -16,6 +16,9 @@ import { pinMatchesVersion } from '../filesystem/resolver.ts'
 import type { Filesystem } from '../filesystem'
 import type { Identity } from '../identity'
 
+export type EntryShare = Pick<Share, 'id' | 'alias' | 'access'> & {
+  status: string
+}
 export type ShareAccess = 'public' | 'password' | 'authenticated'
 export type ShareKind = 'download' | 'upload'
 export type ShareMode = 'direct' | 'landing'
@@ -88,6 +91,32 @@ export const sameRef = (a: ResourceRef, b: ResourceRef) =>
 export const contains = (base: ResourceRef, item: ResourceRef) =>
   base.mountId === item.mountId &&
   base.segments.every((segment, index) => item.segments[index] === segment)
+
+function targetAction(share: Share, target: Target) {
+  return share.kind === 'upload'
+    ? 'upload'
+    : target.kind === 'directory'
+      ? 'list'
+      : 'read'
+}
+function resourceKey(ref: ResourceRef) {
+  return [ref.mountId, ...ref.segments].join('/')
+}
+function matchesEntry(
+  share: Share,
+  target: Target,
+  entry: Pick<Entry, 'kind' | 'version'>,
+) {
+  return (
+    target.kind === entry.kind &&
+    (share.latestAtPath ||
+      pinMatchesVersion(
+        target.version,
+        entry.version,
+        target.kind === 'directory',
+      ))
+  )
+}
 
 function optionalPositive(value: number | null | undefined) {
   if (value == null) return null
@@ -178,6 +207,38 @@ export class ShareStore {
         event TEXT NOT NULL, at TEXT NOT NULL
       )
     `)
+    // Keep the reverse index in the same transaction as its source, including
+    // when an operator restores a database containing older serialized shares.
+    this.db
+      .transaction(() => {
+        if (
+          db
+            .query("SELECT 1 FROM sqlite_schema WHERE name='share_targets'")
+            .get()
+        )
+          return
+        db.exec(`
+        CREATE TABLE share_targets(
+          share TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+          mount TEXT NOT NULL, segments TEXT NOT NULL,
+          PRIMARY KEY(share,mount,segments)
+        ) WITHOUT ROWID;
+        CREATE INDEX ix_share_targets_resource ON share_targets(mount,segments);
+        INSERT INTO share_targets SELECT s.id, t.value->>'$.ref.mountId', t.value->>'$.ref.segments'
+          FROM shares s, json_each(s.data,'$.targets') t;
+        CREATE TRIGGER share_targets_insert AFTER INSERT ON shares BEGIN
+          INSERT INTO share_targets SELECT NEW.id, value->>'$.ref.mountId', value->>'$.ref.segments'
+            FROM json_each(NEW.data,'$.targets');
+        END;
+        CREATE TRIGGER share_targets_update AFTER UPDATE OF data ON shares
+          WHEN OLD.data->'$.targets' != NEW.data->'$.targets' BEGIN
+          DELETE FROM share_targets WHERE share=NEW.id;
+          INSERT INTO share_targets SELECT NEW.id, value->>'$.ref.mountId', value->>'$.ref.segments'
+            FROM json_each(NEW.data,'$.targets');
+        END;
+      `)
+      })
+      .immediate()
   }
   protected audit(share: string, actor: string, event: string) {
     this.db
@@ -213,7 +274,7 @@ export class ShareStore {
   protected byId(id: string): Share {
     return JSON.parse(this.row(id).data)
   }
-  list(user: User): ShareDto[] {
+  private managedRecords(user: User) {
     const current = this.identity.getUser(user.id)
     if (!current) throw missing()
     const rows = current.admin
@@ -223,7 +284,110 @@ export class ShareStore {
             'SELECT * FROM shares WHERE owner=? ORDER BY alias',
           )
           .all(user.id)
-    return rows.map((row) => this.summary(current, JSON.parse(row.data), row))
+    return rows.map((row) => {
+      const share: Share = JSON.parse(row.data)
+      const visible = this.visibleTargets(current, share)
+      return {
+        share,
+        visible,
+        summary: this.summary(current, share, row, visible),
+      }
+    })
+  }
+  list(user: User) {
+    return this.managedRecords(user).map((record) => record.summary)
+  }
+  workspaceLinks(user: User, signal: AbortSignal) {
+    const guard = this.guardFor(user.id)
+    const locations = new Map<string, Promise<Entry | null>>()
+    const records = this.managedRecords(user)
+    return runTask(
+      Effect.forEach(
+        records,
+        ({ share, visible, summary }) =>
+          attempt(async () => {
+            if (
+              summary.status !== 'Active' &&
+              summary.status !== 'Expires soon'
+            )
+              return summary
+            for (const target of visible) {
+              const action = targetAction(share, target)
+              const key = action + '/' + resourceKey(target.ref)
+              let lookup = locations.get(key)
+              if (!lookup) {
+                lookup = this.fs
+                  .stat(target.ref, guard, action)
+                  .catch((error) => {
+                    if (
+                      error instanceof AppError &&
+                      [403, 404, 503].includes(error.status)
+                    )
+                      return null
+                    throw error
+                  })
+                locations.set(key, lookup)
+              }
+              const entry = await lookup
+              if (!entry || !matchesEntry(share, target, entry)) {
+                return {
+                  ...summary,
+                  status: entry ? 'Target changed' : 'Unavailable',
+                }
+              }
+            }
+            return summary
+          }),
+        { concurrency: 4 },
+      ),
+      { signal },
+    )
+  }
+  linksForEntries(
+    actor: User,
+    entries: Pick<Entry, 'ref' | 'kind' | 'version'>[],
+  ) {
+    const current = this.identity.getUser(actor.id)
+    if (!current) throw missing()
+    const result = new Map<ResourceRef, EntryShare[]>()
+    if (!entries.length) return result
+    const byPath = new Map(
+      entries.map((entry) => [resourceKey(entry.ref), entry]),
+    )
+    const rows = this.db
+      .query<Row, [string, string | null]>(
+        `
+      SELECT s.* FROM shares s WHERE s.id IN (
+        SELECT t.share FROM json_each(?1) r JOIN share_targets t
+          ON t.mount=r.value->>'$.mountId' AND t.segments=r.value->>'$.segments'
+      ) AND (?2 IS NULL OR s.owner=?2) ORDER BY s.alias
+    `,
+      )
+      .all(
+        JSON.stringify(entries.map((entry) => entry.ref)),
+        current.admin ? null : current.id,
+      )
+    for (const row of rows) {
+      const share: Share = JSON.parse(row.data)
+      const visible = this.visibleTargets(current, share)
+      const summary = this.summary(current, share, row, visible)
+      for (const target of visible) {
+        const entry = byPath.get(resourceKey(target.ref))
+        if (!entry) continue
+        const links = result.get(entry.ref) ?? []
+        const changed =
+          (summary.status === 'Active' || summary.status === 'Expires soon') &&
+          !matchesEntry(share, target, entry)
+        links.push({
+          id: share.id,
+          alias: share.alias,
+          access: share.access,
+          status: changed ? 'Target changed' : summary.status,
+        })
+        result.set(entry.ref, links)
+      }
+    }
+    return result
   }
   ownedLinks(actor: User, id?: string) {
     if (!this.identity.getUser(actor.id)) throw missing()
@@ -240,17 +404,10 @@ export class ShareStore {
           .all(actor.id)
     return rows.map((row) => {
       const share: Share = JSON.parse(row.data)
-      const kind =
-        share.kind === 'upload'
-          ? 'request'
-          : share.targets.length !== 1
-            ? 'selection'
-            : share.targets[0]?.kind === 'file'
-              ? 'file'
-              : 'folder'
+      const summary = this.summary(actor, share, row)
       return {
-        share: this.summary(actor, share, row),
-        kind,
+        share: summary,
+        kind: summary.targetType,
         createdAt:
           share.createdAt ?? (row.createdAt ? Date.parse(row.createdAt) : null),
       } as const
@@ -268,37 +425,25 @@ export class ShareStore {
       })
       .immediate()
   }
-  private summary(actor: User, share: Share, row: Row) {
-    const dto = asDto(share, row)
-    const owner = this.identity.getUser(share.ownerId)
-    const visible = share.targets.filter(
+  private visibleTargets(actor: User, share: Share) {
+    return share.targets.filter(
       (t) =>
         this.identity.allowed(actor, 'share', t.ref) &&
-        this.identity.allowed(
-          actor,
-          share.kind === 'upload'
-            ? 'upload'
-            : t.kind === 'directory'
-              ? 'list'
-              : 'read',
-          t.ref,
-        ),
+        this.identity.allowed(actor, targetAction(share, t), t.ref),
     )
+  }
+  private summary(
+    actor: User,
+    share: Share,
+    row: Row,
+    visible = this.visibleTargets(actor, share),
+  ) {
+    const dto = asDto(share, row)
+    const owner = this.identity.getUser(share.ownerId)
     const ownerLostAccess =
       !owner ||
-      share.targets.some(
-        (t) =>
-          !this.identity.allowed(owner, 'share', t.ref) ||
-          !this.identity.allowed(
-            owner,
-            share.kind === 'upload'
-              ? 'upload'
-              : t.kind === 'directory'
-                ? 'list'
-                : 'read',
-            t.ref,
-          ),
-      )
+      (owner.id === actor.id ? visible : this.visibleTargets(owner, share))
+        .length !== share.targets.length
     const remaining = share.expiresAt
       ? Date.parse(share.expiresAt) - this.clock.currentTimeMillisUnsafe()
       : Infinity
@@ -311,8 +456,18 @@ export class ShareStore {
           : remaining <= 86400000
             ? 'Expires soon'
             : 'Active'
+    const targetType: 'request' | 'selection' | 'folder' | 'file' =
+      share.kind === 'upload'
+        ? 'request'
+        : share.targets.length > 1
+          ? 'selection'
+          : share.targets[0]?.kind === 'directory'
+            ? 'folder'
+            : 'file'
     return {
       ...dto,
+      targetType,
+      items: visible.map(({ ref, kind }) => ({ ref, kind })),
       targets: visible.map((t) => t.ref),
       targetNames: visible.map((t) => t.name),
       status,
@@ -725,12 +880,7 @@ export class ShareStore {
   protected validateEntry(s: Share, entry: Entry) {
     const target = s.targets.find((t) => sameRef(t.ref, entry.ref))
     if (!target) return
-    const sameIdentity = pinMatchesVersion(
-      target.version,
-      entry.version,
-      target.kind === 'directory',
-    )
-    if (target.kind !== entry.kind || (!s.latestAtPath && !sameIdentity)) {
+    if (!matchesEntry(s, target, entry)) {
       this.db.query('UPDATE shares SET broken=1 WHERE id=?').run(s.id)
       throw missing()
     }

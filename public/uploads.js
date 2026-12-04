@@ -354,19 +354,45 @@ function el(tag, content, cls) {
 }
 export function renderTransfers() {
   const visible = [...jobs.values()].filter((j) => j.scope === loadedScope)
-  const active = visible.filter((j) => !finishedStates.has(j.state))
+  const activeCount = visible.filter((j) => !finishedStates.has(j.state)).length
   document.querySelectorAll('[data-queue-count]').forEach((count) => {
-    count.hidden = active.length === 0
-    count.textContent = String(active.length)
+    count.hidden = activeCount === 0
+    count.textContent = String(activeCount)
   })
   document.querySelectorAll('[data-transfer-list]').forEach((list) => {
-    list.replaceChildren()
-    if (visible.length === 0 && !list.classList.contains('inline-transfers'))
-      list.append(el('p', 'No transfers in this session.', 'quiet'))
+    const panel = list.closest('[data-folder-uploads]')
+    const dialog = list.closest('dialog')
+    const focused = list.contains(document.activeElement)
+      ? document.activeElement.dataset
+      : null
+    const content = document.createDocumentFragment()
+    if (dialog && !dialog.open) {
+      list.replaceChildren()
+      return
+    }
+    const ref = panel && JSON.parse(panel.closest('[data-ref]').dataset.ref)
+    const items = ref
+      ? visible.filter(
+          (job) =>
+            job.mount === ref.mountId &&
+            job.parent.length === ref.segments.length &&
+            job.parent.every((part, index) => part === ref.segments[index]),
+        )
+      : visible
+    if (panel)
+      panel.hidden =
+        !items.length || !!document.querySelector('#transfers[open]')
+    if (panel?.hidden) {
+      list.replaceChildren()
+      return
+    }
+    const active = items.filter((j) => !finishedStates.has(j.state))
+    if (!items.length && dialog)
+      content.append(el('p', 'No transfers in this session.', 'quiet'))
     if (active.length > 1) {
       const total = active.reduce((sum, j) => sum + j.size, 0),
         done = active.reduce((sum, j) => sum + j.offset, 0)
-      list.append(
+      content.append(
         el(
           'p',
           fileSize(done) +
@@ -379,7 +405,7 @@ export function renderTransfers() {
         ),
       )
     }
-    for (const job of visible.slice().reverse()) {
+    for (const job of items.slice().reverse()) {
       const row = el('div', '', 'transfer-item'),
         progress = el('progress')
       row.setAttribute('role', 'group')
@@ -424,55 +450,74 @@ export function renderTransfers() {
       if (finishedStates.has(job.state)) button('remove', 'Dismiss')
       else if (job.state !== 'Cancelling') button('cancel', 'Cancel')
       row.append(controls)
-      list.append(row)
+      content.append(row)
+    }
+    list.replaceChildren(content)
+    if (panel) {
+      const summary = panel.querySelector('[data-upload-status]')
+      summary.toggleAttribute('data-single', items.length === 1)
+      const complete = items.filter((job) => job.state === 'Completed').length
+      const message =
+        items.length > 1
+          ? complete + ' of ' + items.length + ' uploaded'
+          : items[0].filename + ' · ' + items[0].state
+      if (summary.textContent !== message) summary.textContent = message
+    }
+    if (focused?.uploadTask) {
+      const controls = list.querySelectorAll(
+        '[data-upload-task="' + CSS.escape(focused.uploadTask) + '"]',
+      )
+      const next =
+        [...controls].find(
+          (button) => button.dataset.uploadAction === focused.uploadAction,
+        ) ?? controls[0]
+      next?.focus({ preventScroll: true })
     }
   })
 }
-async function start(files) {
-  const target = document.querySelector('[data-upload-url]')
+async function start(files, target) {
   if (!target?.dataset.uploadUrl || !loadedScope) return
   const ref = target.dataset.ref
     ? JSON.parse(target.dataset.ref)
     : { mountId: '', segments: [] }
-  for (const item of files) {
-    const file = item.file,
-      relative = item.path || file.webkitRelativePath || file.name
-    const job = {
-      id: crypto.randomUUID(),
-      scope: loadedScope,
-      mount: ref.mountId,
-      parent: ref.segments,
-      relative,
-      filename: file.name,
-      file,
-      size: file.size,
-      lastModified: file.lastModified,
-      offset: 0,
-      location: '',
-      createUrl: target.dataset.uploadUrl,
-      conflict:
-        document.querySelector('[data-upload-conflict]')?.value || 'reject',
-      state: 'Queued',
-      controller: null,
-      verify: false,
+  const scope = loadedScope
+  const conflict =
+    document.querySelector('[data-upload-conflict]')?.value || 'reject'
+  try {
+    for (const item of files) {
+      const file = item.file,
+        relative = item.path || file.webkitRelativePath || file.name
+      const job = {
+        id: crypto.randomUUID(),
+        scope,
+        mount: ref.mountId,
+        parent: ref.segments,
+        relative,
+        filename: file.name,
+        file,
+        size: file.size,
+        lastModified: file.lastModified,
+        offset: 0,
+        location: '',
+        createUrl: target.dataset.uploadUrl,
+        conflict,
+        state: 'Queued',
+        controller: null,
+        verify: false,
+      }
+      await save(job)
+      jobs.set(job.id, job)
     }
-    await save(job)
-    jobs.set(job.id, job)
+  } finally {
+    pump()
   }
-  if (
-    files.length &&
-    document.querySelector('#transfers') &&
-    !document.querySelector('#transfers').open
-  )
-    document.querySelector('#transfers').showModal()
-  pump()
 }
 function safely(work) {
   Promise.resolve(work).catch((e) =>
     uploadNotice(e.message || 'Upload failed', true),
   )
 }
-async function drop(items) {
+async function drop(items, target) {
   const files = []
   async function walk(entry, prefix) {
     if (entry.isFile) {
@@ -494,7 +539,7 @@ async function drop(items) {
     if (item.entry) await walk(item.entry, '')
     else if (item.file) files.push({ file: item.file })
   }
-  await start(files)
+  await start(files, target)
 }
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-upload-conflict]')) {
@@ -517,7 +562,7 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('[data-upload-files],[data-upload-directory]')) {
     const files = [...e.target.files].map((file) => ({ file }))
     e.target.value = ''
-    safely(start(files))
+    safely(start(files, e.target.closest('[data-upload-url]')))
   }
 })
 document.addEventListener('click', (e) => {
@@ -627,5 +672,5 @@ document.addEventListener('drop', (e) => {
         .filter((i) => i.kind === 'file')
         .map((i) => ({ entry: i.webkitGetAsEntry?.(), file: i.getAsFile() }))
     : [...e.dataTransfer.files].map((file) => ({ file }))
-  safely(drop(items))
+  safely(drop(items, target))
 })

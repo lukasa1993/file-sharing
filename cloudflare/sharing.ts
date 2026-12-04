@@ -117,6 +117,9 @@ export class CloudSharing {
       'CREATE INDEX IF NOT EXISTS cloud_shares_owner ON cloud_shares(ownerId,createdAt DESC)',
     )
     sql.exec(
+      'CREATE INDEX IF NOT EXISTS cloud_shares_file ON cloud_shares(ownerId,fileId)',
+    )
+    sql.exec(
       'CREATE TABLE IF NOT EXISTS cloud_share_password_budget (key TEXT PRIMARY KEY, minute INTEGER NOT NULL, used INTEGER NOT NULL)',
     )
   }
@@ -304,6 +307,29 @@ export class CloudSharing {
       shareView,
     )
   }
+  libraryLinks(actor: ShareActor, now: number, fileIds?: string[]) {
+    // Both the link and its catalog row must belong to the signed-in owner.
+    // Paginated file fragments request the subset for their visible rows.
+    const scope = fileIds
+      ? ' AND s.fileId IN (SELECT value FROM json_each(?))'
+      : ''
+    const rows = this.sql.exec<OwnerRow & { fileName: string | null }>(
+      `SELECT s.id,s.alias,s.kind,s.access,s.fileId,s.createdAt,s.expiresAt,s.revoked,f.name AS fileName
+       FROM cloud_shares s LEFT JOIN cloud_files f ON f.id=s.fileId AND f.ownerId=s.ownerId
+         AND f.state='ready' AND f.expiresAt>?
+       WHERE s.ownerId=?${scope} ORDER BY s.createdAt DESC,s.id`,
+      now,
+      actorId(actor),
+      ...(fileIds ? [JSON.stringify(fileIds)] : []),
+    )
+    return Array.from(rows, (row) => ({
+      ...shareView(row),
+      ...(row.fileId
+        ? { fileName: row.fileName, unavailable: row.fileName === null }
+        : {}),
+    }))
+  }
+
   revoke(actor: ShareActor | null, id: string) {
     const row = [
       ...this.sql.exec<{ id: string }>(

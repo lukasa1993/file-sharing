@@ -188,9 +188,13 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
     document.title = doc.title
     const csrf = doc.querySelector('meta[name=csrf-token]')
     if (csrf) $('meta[name=csrf-token]').content = csrf.content
-    if (!pop) history[replace ? 'replaceState' : 'pushState']({}, '', r.url)
-    window.scrollTo(0, 0)
-    $('#workspace')?.focus({ preventScroll: true })
+    const url = new URL(r.url)
+    url.hash = dest.hash
+    if (!pop) history[replace ? 'replaceState' : 'pushState']({}, '', url)
+    const target = document.getElementById(url.hash.slice(1))
+    if (target) target.scrollIntoView({ block: 'center' })
+    else window.scrollTo(0, 0)
+    ;(target || $('#workspace'))?.focus({ preventScroll: true })
     readyCallback?.()
   } catch (e) {
     if (!request.signal.aborted) notice(e.message, true)

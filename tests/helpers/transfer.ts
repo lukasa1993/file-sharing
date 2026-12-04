@@ -27,7 +27,6 @@ export async function uploadFiles(
       .getByRole('group', file.name, { exact: true })
       .getByRole('button', 'Dismiss')
       .waitFor()
-  await screen.getByRole('button', 'Close Transfers').tap()
   for (const file of files)
     await screen.getByRole('link', file.name, { exact: true }).waitFor()
 }

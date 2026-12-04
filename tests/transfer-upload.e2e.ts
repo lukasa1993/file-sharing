@@ -73,7 +73,6 @@ describe('browser transfers', { session: 'owner' }, () => {
     const status = screen.getByText(/^Skipped ·/)
     await status.waitFor()
     const message = await status.textContent()
-    await screen.getByRole('button', 'Close Transfers').tap()
     const saved = await downloadFile(screen, browser, name)
 
     expect(message).toContain('Skipped')
@@ -93,7 +92,6 @@ describe('browser transfers', { session: 'owner' }, () => {
       await writeFile(join(folder, '資料', 'notes.txt'), text)
       await screen.getByRole('button', 'Upload folder').setInputFiles(folder)
       await screen.getByRole('button', 'Dismiss').waitFor()
-      await screen.getByRole('button', 'Close Transfers').tap()
 
       await screen.getByRole('link', name, { exact: true }).tap()
       await screen.getByRole('link', '資料', { exact: true }).tap()
@@ -136,7 +134,6 @@ describe('browser transfers', { session: 'owner' }, () => {
       { name, text },
     )
     await screen.getByRole('button', 'Dismiss').waitFor()
-    await screen.getByRole('button', 'Close Transfers').tap()
     const saved = await downloadFile(screen, browser, name)
 
     expect(saved.bytes.toString('utf8')).toBe(text)
@@ -154,7 +151,6 @@ describe('browser transfers', { session: 'owner' }, () => {
 
     await screen.getByRole('button', 'Retry / resume').tap()
     await screen.getByRole('button', 'Dismiss').waitFor()
-    await screen.getByRole('button', 'Close Transfers').tap()
     const saved = await downloadFile(screen, browser, original.name)
 
     expect(saved.bytes.equals(original.buffer)).toBe(true)
@@ -237,7 +233,6 @@ describe('browser transfers', { session: 'owner' }, () => {
 
     await screen.getByRole('button', 'Cancel', { exact: true }).tap()
     await screen.getByText(/^Completed ·/).waitFor()
-    await screen.getByRole('button', 'Close Transfers').tap()
     const saved = await downloadFile(screen, browser, original.name)
 
     expect(acknowledged).toBe(204)
@@ -345,13 +340,9 @@ describe('browser transfers', { session: 'owner' }, () => {
         await screen.getByRole('button', 'Cancel', { exact: true }).tap()
         await screen.getByText(/^Cancelled ·/).waitFor()
         await screen.getByRole('button', 'Dismiss').tap()
-        const status = await screen
-          .getByText('No transfers in this session.')
-          .textContent()
-        await screen.getByRole('button', 'Close Transfers').tap()
-        await screen.getByRole('button', 'Refresh files').tap()
-
-        expect(status).toBe('No transfers in this session.')
+        await expect(
+          screen.getByRole('region', 'Uploads to this folder'),
+        ).toBeHidden()
         await expect(screen.getByRole('link', original.name)).toHaveCount(0)
       } finally {
         release.resolve()

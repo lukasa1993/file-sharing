@@ -399,7 +399,10 @@ describe('working across the file workspace', { session: 'owner' }, () => {
       try {
         await screen.getByRole('button', 'Upload files').setInputFiles(file)
         await reached.promise
-        await screen.getByRole('button', 'Close Transfers').tap()
+        await expect(screen.getByRole('dialog', 'Transfers')).toBeHidden()
+        await expect(
+          screen.getByRole('region', 'Uploads to this folder'),
+        ).toBeVisible()
         await link(screen, 'Shared links').tap()
         await screen
           .getByRole('heading', 'Shared links', { level: 1 })

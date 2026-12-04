@@ -156,6 +156,22 @@ test('verified owners publish password links and a native form gets a bounded si
     kind: 'file',
     access: 'password',
   })
+  expect(
+    await (await send('/api/shares', 'GET', owner.cookie)).json(),
+  ).toMatchObject({
+    shares: [{ fileId: file.id, fileName: 'notes.txt', unavailable: false }],
+  })
+  const focused =
+    '/api/transfers/files?' +
+    new URLSearchParams({ focus: file.id, include: 'shares', limit: '1' })
+  expect(await (await send(focused, 'GET', owner.cookie)).json()).toMatchObject(
+    {
+      files: [{ id: file.id }],
+      shares: [{ href: '/s/notes', fileId: file.id }],
+    },
+  )
+  const outside = await login('other@example.test')
+  expect((await send(focused, 'GET', outside.cookie)).status).toBe(404)
   const endpoint = '/api/links/notes'
   expect(await (await send(endpoint)).json()).toEqual({
     alias: 'notes',

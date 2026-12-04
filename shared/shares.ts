@@ -12,6 +12,7 @@ export type OwnerShare = {
   expiresAt: number | null
   revoked: boolean
   enabled?: boolean
+  fileName?: string | null
   unavailable?: boolean
 }
 export type OwnerShareInput = {

@@ -439,26 +439,33 @@ export async function appRouter(
           e.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
         )
       orderEntries(entries, model.sort)
-      const size = 100,
-        page = Math.max(
-          1,
-          Math.min(
-            Number.parseInt(ctx.url.searchParams.get('page') || '1', 10) || 1,
-            Math.ceil(entries.length / size) || 1,
-          ),
-        )
+      const size = 100
+      const focus = ctx.url.searchParams.get('focus')
+      const requestedPage = focus
+        ? Math.floor(entries.findIndex((e) => e.name === focus) / size) + 1
+        : Number.parseInt(ctx.url.searchParams.get('page') || '1', 10)
+      const page = Math.max(
+        1,
+        Math.min(requestedPage || 1, Math.ceil(entries.length / size) || 1),
+      )
       const view = entries.slice((page - 1) * size, page * size).map((e) => ({
         ...e,
         permissions: actions.filter((a) =>
           s.identity.allowed(model.user, a, e.ref),
         ),
       }))
+      const folder = await s.fs.stat(ref, guard, 'list')
+      const links = s.shares.linksForEntries(model.user, [folder, ...view])
       s.meta.bookmark(model.user.id, 'recents', ref)
       return renderFiles({
         ...model,
         currentMount,
         ref,
-        entries: view,
+        entries: view.map((entry) => ({
+          ...entry,
+          links: links.get(entry.ref) ?? [],
+        })),
+        folderLinks: links.get(folder.ref) ?? [],
         scope,
         query,
         permissions: actions.filter((a) =>
@@ -529,11 +536,11 @@ export async function appRouter(
       items: s.fs.trash(ownerGuard(s, current(ctx))),
     }),
   )
-  router.get(routes.shares, (ctx) => {
+  router.get(routes.shares, async (ctx) => {
     const model = shell(ctx)
     return renderShares({
       ...model,
-      shares: s.shares.list(model.user),
+      shares: await s.shares.workspaceLinks(model.user, ctx.request.signal),
       ...(model.user.admin
         ? { owners: s.identity.listShareOwners(model.user) }
         : {}),

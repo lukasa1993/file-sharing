@@ -44,6 +44,51 @@ describe('owner share options', { session: 'owner' }, () => {
     await app.open('/_/files?mount=e2e')
   })
 
+  test('follows a file to its links and back, then removes a revoked link from the file', async ({
+    screen,
+  }) => {
+    const file = filePayload('review notes.txt', 'Draft')
+    await uploadFiles(screen, [file])
+    await shareItem(screen, file.name)
+    const alias = unique('review')
+    await screen.getByRole('textbox', /^Link address/).fill(alias)
+    await save(screen, 'Create link')
+    const disclosure = screen.getByLabel(
+      'Shared links for ' + file.name + ' (1)',
+      { exact: true },
+    )
+    await screen
+      .getByRole('button', 'Actions for ' + file.name, { exact: true })
+      .tap()
+    await screen.getByRole('button', 'Details', { exact: true }).tap()
+    const details = screen.getByRole('dialog', 'File details')
+    await expect(
+      details.getByRole('link', '/' + alias, { exact: true }),
+    ).toBeVisible()
+    await details.getByRole('button', 'Close File details').tap()
+    await disclosure.tap()
+    await screen.getByRole('link', '/' + alias, { exact: true }).tap()
+    const record = screen.getByRole('article').filter({
+      has: screen.getByRole('checkbox', 'Select /' + alias, { exact: true }),
+    })
+    await expect(record).toContainText('Direct download')
+    await expect(record).toContainText('Signed-in users')
+    await record.getByRole('link', new RegExp(file.name)).tap()
+    await disclosure.tap()
+    await screen.getByRole('link', '/' + alias, { exact: true }).tap()
+    await record.getByRole('button', 'Revoke', { exact: true }).tap()
+    await screen.getByRole('button', 'Confirm', { exact: true }).tap()
+    await expect(record).toHaveCount(0)
+    await screen
+      .getByRole('navigation', 'Workspace')
+      .getByRole('link', 'All files')
+      .tap()
+    await expect(
+      screen.getByRole('link', file.name, { exact: true }),
+    ).toBeVisible()
+    await expect(disclosure).toHaveCount(0)
+  })
+
   test('a random direct link honors a resumed download lease and the owner’s expiry', async ({
     app,
     browser,

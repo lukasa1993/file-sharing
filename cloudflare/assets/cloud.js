@@ -169,6 +169,10 @@ function showConfirm(title, details, label, handler) {
 async function readLibrary(cursor) {
   const query = new URLSearchParams({ view: page })
   if (cursor) query.set('cursor', cursor)
+  else {
+    const focus = new URL(location.href).searchParams.get('focus')
+    if (focus) query.set('focus', focus)
+  }
   const response = await fetch('/_/library?' + query, { cache: 'no-store' })
   if (!response.ok) {
     const { error } = await response.json()
