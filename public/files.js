@@ -1,4 +1,4 @@
-import './library-ui.js'
+import { resumeRowShare } from './library-ui.js'
 import {
   $,
   all,
@@ -297,7 +297,15 @@ document.addEventListener('click', (e) => {
     return
   }
   const row = target.closest('.file-row')
-  if (b?.hasAttribute('data-share-entry') && row) {
+  if (
+    target.closest('[data-share-entry]') &&
+    row &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.shiftKey &&
+    !e.altKey
+  ) {
+    e.preventDefault()
     guard(activate('share', [rowEntry(row)]))
     return
   }
@@ -544,3 +552,5 @@ document.addEventListener(
 window.addEventListener('transfer-complete', (event) =>
   guard(refreshUploadedFolder(event.detail)),
 )
+
+resumeRowShare()

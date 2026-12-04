@@ -13,6 +13,9 @@ import {
   entryBadge,
   entryLabel,
   fileLinkList,
+  fileLinksDialog,
+  fileTypeLabel,
+  rowShare,
   icon,
   sharingDesk,
   linkSearch,
@@ -37,8 +40,21 @@ function entryLinks(
     name,
     (links ?? []).map((link) => ({
       path: '/' + link.alias,
-      manage: '/_/shares#share-' + link.id,
+      id: link.id,
       audience: accessLabel[link.access],
+      purpose:
+        link.targetType === 'request'
+          ? 'File request'
+          : link.targetType === 'folder'
+            ? 'Shared folder'
+            : link.targetType === 'selection'
+              ? 'Shared selection'
+              : link.mode === 'direct'
+                ? 'Direct download'
+                : 'Download page',
+      expires: link.expiresAt
+        ? 'Expires ' + dateLabel(link.expiresAt)
+        : 'No expiry',
       status: link.status,
     })),
     folder,
@@ -195,6 +211,17 @@ export function shareEditor(
           Share the latest version at this path, including replacement files.
         </label>
       </details>
+      <div class="manage-link-tools" data-existing-link hidden>
+        <button type="button" data-share-history>
+          History
+        </button>
+        <button type="button" data-toggle-share>
+          Turn link off
+        </button>
+        <button type="button" class="danger-text" data-revoke-share>
+          Delete link
+        </button>
+      </div>
       <p role="alert" data-form-error hidden></p>
       <div class="dialog-actions">
         <button type="button" data-close>
@@ -280,6 +307,7 @@ export type FilesPage = Shell & {
   currentMount?: MountView
   ref: ResourceRef
   entries: (Entry & { links?: EntryShare[] })[]
+  owners?: ShareOwner[]
   folderLinks?: EntryShare[]
   permissions?: Action[]
   error?: string
@@ -581,7 +609,8 @@ export async function renderFiles(page: FilesPage) {
                         ) : null}
                       </button>
                     ))}
-                    <span></span>
+                    <span class="sharing-column-title">Sharing</span>
+                    <span class="row-actions-title">Actions</span>
                   </div>
                 ) : null}
                 <div class="file-rows" data-file-rows>
@@ -625,7 +654,18 @@ export async function renderFiles(page: FilesPage) {
                           >
                             {entryLabel(entry.name, entry.kind === 'directory')}
                           </a>
-                          {entryLinks(entry.name, entry.links)}
+                          <small class="file-subtitle">
+                            {fileTypeLabel(
+                              entry.name,
+                              entry.kind === 'directory',
+                            )}
+                            <span class="compact-file-meta">
+                              {entry.kind === 'file'
+                                ? ' · ' + sizeLabel(entry.size)
+                                : ''}{' '}
+                              · {dateLabel(entry.modifiedAt)}
+                            </span>
+                          </small>
                         </div>
                         <span class="entry-size">
                           {entry.kind === 'directory'
@@ -635,18 +675,26 @@ export async function renderFiles(page: FilesPage) {
                         <time datetime={entry.modifiedAt}>
                           {dateLabel(entry.modifiedAt)}
                         </time>
+                        <div class="row-sharing">
+                          {entryLinks(entry.name, entry.links)}
+                        </div>
                         <div class="entry-actions">
                           {(entry.permissions?.includes('share') ??
-                          can('share')) ? (
-                            <button
-                              class="row-share"
-                              type="button"
-                              data-share-entry
-                              aria-label={'Share ' + entry.name}
+                          can('share'))
+                            ? rowShare(entry.name, fileId(entry.ref))
+                            : null}
+                          {entry.kind === 'file' &&
+                          (entry.permissions?.includes('read') ??
+                            can('read')) ? (
+                            <a
+                              class="row-download"
+                              href={refUrl('/_/download', entry.ref)}
+                              download={entry.name}
+                              title={'Download ' + entry.name}
+                              aria-label={'Download ' + entry.name}
                             >
-                              {icon('share', 15)}
-                              <span>Share</span>
-                            </button>
+                              {icon('download', 17)}
+                            </a>
                           ) : null}
                           <button
                             type="button"
@@ -836,7 +884,10 @@ export async function renderFiles(page: FilesPage) {
         </form>,
       )}
       {operationsDialog()}
-      {shareEditor(page.csrf, page.mounts)}
+      {fileLinksDialog()}
+      {confirmDialog()}
+      {dialog('share-history', 'Link history', <div data-history-list></div>)}
+      {shareEditor(page.csrf, page.mounts, page.owners)}
       {shareResult()}
     </section>
   )
@@ -928,7 +979,11 @@ export async function renderShares(
             <article
               class="share-record"
               data-purpose={s.targetType === 'request' ? 'request' : 'download'}
-              data-link-state={s.status === 'Active' ? 'active' : 'inactive'}
+              data-link-state={
+                s.status === 'Active' || s.status === 'Expires soon'
+                  ? 'active'
+                  : 'inactive'
+              }
               id={'share-' + s.id}
               tabindex={-1}
               data-share-record={JSON.stringify({
@@ -1001,7 +1056,9 @@ export async function renderShares(
                   <button
                     class="share-copy"
                     type="button"
-                    disabled={s.status !== 'Active'}
+                    disabled={
+                      s.status !== 'Active' && s.status !== 'Expires soon'
+                    }
                     data-copy-share
                   >
                     {icon('copy', 15)}Copy link
@@ -1011,28 +1068,15 @@ export async function renderShares(
                     {icon('share', 15)}Turn link on
                   </button>
                 )}
-                <details class="share-management">
-                  <summary aria-label={'Manage /' + s.alias}>
-                    {icon('dots', 18)}
-                    <span>Manage</span>
-                  </summary>
-                  <div class="share-actions">
-                    <button type="button" data-edit-share>
-                      {icon('settings', 15)}Edit
-                    </button>
-                    <button type="button" data-share-history>
-                      {icon('clock', 15)}History
-                    </button>
-                    {s.enabled ? (
-                      <button type="button" data-toggle-share>
-                        {icon('lock', 15)}Turn link off
-                      </button>
-                    ) : null}
-                    <button class="danger-text" type="button" data-revoke-share>
-                      {icon('trash', 15)}Delete link
-                    </button>
-                  </div>
-                </details>
+                <button
+                  type="button"
+                  class="manage-link"
+                  data-manage-id={s.id}
+                  aria-haspopup="dialog"
+                  aria-label={'Manage /' + s.alias}
+                >
+                  {icon('settings', 15)}Manage
+                </button>
               </div>
             </article>
           ))}

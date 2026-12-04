@@ -249,13 +249,15 @@ describe('sharing with recipients', { session: 'owner' }, () => {
         has: screen.getByRole('checkbox', 'Select /' + name, { exact: true }),
       })
     await record(original).getByText('Manage', { exact: true }).tap()
-    await record(original).getByRole('button', 'Edit').tap()
     await saveLink(screen, alias, 'public', { edit: true })
     const previous = await request.get('/' + original)
     const delivered = await request.get('/' + alias + '?download=1')
     await delivered.text()
     await record(alias).getByText('Manage', { exact: true }).tap()
-    await record(alias).getByRole('button', 'History').tap()
+    await screen
+      .getByRole('dialog', 'Edit shared link')
+      .getByRole('button', 'History')
+      .tap()
     const history = await screen
       .getByRole('dialog', 'Link history')
       .textContent()
@@ -263,14 +265,23 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       .getByRole('dialog', 'Link history')
       .getByRole('button', 'Close Link history')
       .tap()
-    await record(alias).getByRole('button', 'Turn link off').tap()
+    await screen
+      .getByRole('dialog', 'Edit shared link')
+      .getByRole('button', 'Turn link off')
+      .tap()
     await record(alias).getByRole('button', 'Turn link on').waitFor()
     const disabled = await request.get('/' + alias)
     await record(alias).getByRole('button', 'Turn link on').tap()
     await record(alias).getByText('Manage', { exact: true }).tap()
-    await record(alias).getByRole('button', 'Turn link off').waitFor()
+    await screen
+      .getByRole('dialog', 'Edit shared link')
+      .getByRole('button', 'Turn link off')
+      .waitFor()
     const active = await request.get('/' + alias)
-    await record(alias).getByRole('button', 'Delete link').tap()
+    await screen
+      .getByRole('dialog', 'Edit shared link')
+      .getByRole('button', 'Delete link')
+      .tap()
     await screen.getByRole('button', 'Confirm', { exact: true }).tap()
     await screen.getByText('Link deleted.', { exact: true }).waitFor()
     const revoked = await request.get('/' + alias)
@@ -311,7 +322,6 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       has: screen.getByRole('checkbox', 'Select /' + alias, { exact: true }),
     })
     await record.getByText('Manage', { exact: true }).tap()
-    await record.getByRole('button', 'Edit').tap()
     await screen.getByText('Link settings', { exact: true }).tap()
     await screen.getByLabel('Change or reconfirm shared items').check()
     await screen.getByLabel('Path in storage').fill('/' + replacement)

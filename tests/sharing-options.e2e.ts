@@ -36,7 +36,6 @@ async function edit(app: TestFixtures['app'], screen: Screen, path: string) {
     has: screen.getByRole('checkbox', 'Select ' + path, { exact: true }),
   })
   await record.getByText('Manage', { exact: true }).tap()
-  await record.getByRole('button', 'Edit').tap()
   await options(screen)
 }
 
@@ -46,6 +45,8 @@ describe('owner share options', { session: 'owner' }, () => {
   })
 
   test('follows a file to its links and back, then removes a revoked link from the file', async ({
+    app,
+    browser,
     screen,
   }) => {
     const file = filePayload('review notes.txt', 'Draft')
@@ -72,7 +73,15 @@ describe('owner share options', { session: 'owner' }, () => {
     await expect(
       screen.getByRole('button', 'Copy /' + alias, { exact: true }),
     ).toBeVisible()
-    await screen.getByRole('link', 'Manage /' + alias, { exact: true }).tap()
+    const links = screen.getByRole('dialog', 'Shared links')
+    await links.getByRole('button', 'Manage /' + alias, { exact: true }).tap()
+    const editor = screen.getByRole('dialog', 'Edit shared link')
+    await expect(editor).toBeVisible()
+    expect(await browser.evaluate(() => location.pathname)).toBe('/_/files')
+    await editor.getByRole('button', 'Cancel').tap()
+    await links.getByRole('button', 'Close Shared links').tap()
+    await expect(disclosure).toBeFocused()
+    await app.open('/_/shares')
     const record = screen.getByRole('article').filter({
       has: screen.getByRole('checkbox', 'Select /' + alias, { exact: true }),
     })
@@ -87,10 +96,11 @@ describe('owner share options', { session: 'owner' }, () => {
     await expect(record).toContainText('Signed-in users')
     await record.getByRole('link', new RegExp(file.name)).tap()
     await disclosure.tap()
-    await screen.getByRole('link', 'Manage /' + alias, { exact: true }).tap()
-    await record.getByText('Manage', { exact: true }).tap()
-    await record.getByRole('button', 'Delete link', { exact: true }).tap()
+    await links.getByRole('button', 'Manage /' + alias, { exact: true }).tap()
+    await editor.getByRole('button', 'Delete link', { exact: true }).tap()
     await screen.getByRole('button', 'Confirm', { exact: true }).tap()
+    await screen.getByText('Link deleted.', { exact: true }).waitFor()
+    expect(await browser.evaluate(() => location.pathname)).toBe('/_/files')
     await expect(record).toHaveCount(0)
     await screen
       .getByRole('navigation', 'Workspace')

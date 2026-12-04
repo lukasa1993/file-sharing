@@ -27,6 +27,7 @@ let targetRows = [],
   shareTargets = [],
   editId = '',
   copiedUrl = '',
+  shareOrigin = '',
   clip = null
 const ops = '/_/api/v1/files/operations',
   shares = '/_/api/v1/shares'
@@ -260,7 +261,21 @@ function syncShareFields() {
     node.hidden = upload
   $('[data-cap-field]', f).hidden = !upload
 }
+async function refreshSharing() {
+  const position = window.scrollY
+  const origin = location.href
+  await refresh()
+  if (location.href !== origin) return
+  const row = document.getElementById(shareOrigin)
+  const trigger = row?.querySelector(
+    '[data-file-links], [data-manage-id], [data-share-entry]',
+  )
+  trigger?.focus({ preventScroll: true })
+  window.scrollTo(0, position)
+}
 function shareDialog(rows, kind, existing) {
+  if (!existing)
+    shareOrigin = document.activeElement?.closest('[data-entry]')?.id || ''
   const d = $('#share-editor'),
     f = $('#share-form')
   f.reset()
@@ -268,6 +283,16 @@ function shareDialog(rows, kind, existing) {
   formError(f, '')
   shareKind = kind
   editId = existing?.id || ''
+  const management = $('[data-existing-link]', f)
+  management.hidden = !existing
+  const owner = f.elements.ownerId?.closest('label')
+  if (owner) owner.hidden = !existing
+  if (existing) {
+    management.dataset.shareRecord = JSON.stringify(existing)
+    $('[data-toggle-share]', management).textContent = existing.enabled
+      ? 'Turn link off'
+      : 'Turn link on'
+  } else delete management.dataset.shareRecord
   shareTargets = existing?.targets || rows.map((r) => r.ref)
   $('[data-target-editor]', f).hidden = !existing
   $('[data-target-list]', f).replaceChildren()
@@ -289,7 +314,12 @@ function shareDialog(rows, kind, existing) {
     d,
     '[data-share-summary]',
     existing
-      ? shareTargets.map((ref) => ref.segments.at(-1) || ref.mountId).join(', ')
+      ? '/' +
+          existing.alias +
+          ' · ' +
+          shareTargets
+            .map((ref) => ref.segments.at(-1) || ref.mountId)
+            .join(', ')
       : rows.map((row) => row.name).join(', '),
   )
   if (existing) {
@@ -370,7 +400,7 @@ async function submitShare(f, submitter) {
     body,
   )
   copiedUrl = new URL('/' + result.alias, location.origin).href
-  await refresh()
+  await refreshSharing()
   const url = $('[data-share-url]')
   url.value = copiedUrl
   setLabel($('#share-result'), '[data-result-audience]', accessSummary)
@@ -543,7 +573,10 @@ export async function activate(action, rows, archiveFormat = 'tar') {
     const row = all('.file-row').find(
       (node) => refKey(rowEntry(node).ref) === refKey(first.ref),
     )
-    const links = row?.querySelector('.entry-links ul')
+    $('#details').dataset.returnRow = row?.id || ''
+    const links = row
+      ?.querySelector('[data-link-list]')
+      ?.content.querySelector('ul')
     $('[data-details-links]').replaceChildren(
       links?.cloneNode(true) ?? 'No shared links you can manage.',
     )
@@ -1023,6 +1056,34 @@ export function initActions() {
         notice('Selected links updated.')
         return
       }
+      if (b.hasAttribute('data-manage-id')) {
+        const record = b.closest('[data-share-record]')
+        shareOrigin = record?.id || b.closest('dialog')?.dataset.returnRow || ''
+        if (record) {
+          const link = JSON.parse(record.dataset.shareRecord)
+          shareDialog([], link.kind, link)
+        } else {
+          if (b.getAttribute('aria-busy') === 'true') return
+          b.setAttribute('aria-busy', 'true')
+          const parent = b.closest('dialog')
+          try {
+            const link = await json(
+              shares + '/' + encodeURIComponent(b.dataset.manageId),
+            )
+            if (b.isConnected && (!parent || parent.open))
+              shareDialog([], link.kind, link)
+          } catch (error) {
+            const status = b
+              .closest('li')
+              ?.querySelector('[data-copy-feedback]')
+            if (status) status.textContent = error.message
+            else throw error
+          } finally {
+            b.removeAttribute('aria-busy')
+          }
+        }
+        return
+      }
       if (b.dataset.action) {
         const rows = b.closest('#file-actions')
           ? targetRows
@@ -1085,10 +1146,10 @@ export function initActions() {
           }
           show('share-history')
         }
-        if (b.hasAttribute('data-edit-share')) shareDialog([], row.kind, row)
         if (b.hasAttribute('data-toggle-share')) {
           await json(shares + '/' + row.id, 'PATCH', { enabled: !row.enabled })
-          await refresh()
+          if (b.closest('article')) shareOrigin = b.closest('article').id
+          await refreshSharing()
         }
         if (
           b.hasAttribute('data-revoke-share') &&
@@ -1099,7 +1160,7 @@ export function initActions() {
           ))
         ) {
           await json(shares + '/' + row.id, 'DELETE')
-          await refresh()
+          await refreshSharing()
           notice('Link deleted.')
         }
       } else if (b.dataset.trashOp) {

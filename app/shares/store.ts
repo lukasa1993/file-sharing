@@ -16,7 +16,12 @@ import { pinMatchesVersion } from '../filesystem/resolver.ts'
 import type { Filesystem } from '../filesystem'
 import type { Identity } from '../identity'
 
-export type EntryShare = Pick<Share, 'id' | 'alias' | 'access'> & {
+type ShareTargetType = 'request' | 'selection' | 'folder' | 'file'
+export type EntryShare = Pick<
+  Share,
+  'id' | 'alias' | 'access' | 'mode' | 'expiresAt'
+> & {
+  targetType: ShareTargetType
   status: string
 }
 export type ShareAccess = 'public' | 'password' | 'authenticated'
@@ -382,6 +387,9 @@ export class ShareStore {
           id: share.id,
           alias: share.alias,
           access: share.access,
+          targetType: summary.targetType,
+          mode: share.mode,
+          expiresAt: share.expiresAt,
           status: changed ? 'Target changed' : summary.status,
         })
         result.set(entry.ref, links)
@@ -456,7 +464,7 @@ export class ShareStore {
           : remaining <= 86400000
             ? 'Expires soon'
             : 'Active'
-    const targetType: 'request' | 'selection' | 'folder' | 'file' =
+    const targetType: ShareTargetType =
       share.kind === 'upload'
         ? 'request'
         : share.targets.length > 1

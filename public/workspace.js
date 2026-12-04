@@ -42,7 +42,8 @@ export function formError(form, message) {
 export function show(id) {
   const node = document.getElementById(id)
   if (!node || node.open) return node
-  for (const other of all('dialog[open]')) other.close()
+  if (!['share-editor', 'share-history', 'confirmation'].includes(id))
+    for (const other of all('dialog[open]')) other.close()
   node.showModal()
   return node
 }

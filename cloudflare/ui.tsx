@@ -8,6 +8,9 @@ import {
   empty,
   entryLabel,
   fileLinkList,
+  fileLinksDialog,
+  fileTypeLabel,
+  rowShare,
   icon,
   sharingDesk,
   linkSearch,
@@ -166,6 +169,31 @@ function picker() {
 function linkDialogs() {
   return (
     <>
+      {fileLinksDialog()}
+      <dialog
+        id="cloud-file-actions"
+        aria-labelledby="cloud-file-actions-title"
+      >
+        <header class="dialog-head">
+          <h2 id="cloud-file-actions-title">File actions</h2>
+          <button
+            type="button"
+            aria-label="Close file actions"
+            data-close-file-actions
+          >
+            {icon('close', 16)}
+          </button>
+        </header>
+        <p class="link-file-name" data-cloud-action-name></p>
+        <div class="dialog-actions">
+          <a class="button" data-action-download download>
+            Download
+          </a>
+          <button class="danger-text" type="button" data-file-delete>
+            Delete
+          </button>
+        </div>
+      </dialog>
       <dialog id="editor" aria-labelledby="editor-title">
         <form id="link-form" class="cloud-form">
           <header class="dialog-head">
@@ -335,15 +363,27 @@ function linkStatus(link: OwnerShare, now: number) {
   return 'Active'
 }
 
-function fileLinks(name: string, links: OwnerShare[] | undefined, now: number) {
+function fileLinks(
+  name: string,
+  links: OwnerShare[] | undefined,
+  now: number,
+  manage = false,
+) {
   return fileLinkList(
     name,
     (links ?? []).map((link) => ({
       path: link.href,
-      manage: '/_/shares#share-' + link.id,
+      id: link.id,
+      cloud: true,
+      purpose: link.kind === 'request' ? 'File request' : 'Download link',
+      expires: link.expiresAt
+        ? 'Expires ' + dateLabel(link.expiresAt)
+        : 'No expiry',
       audience: shareAccess[link.access],
       status: linkStatus(link, now),
     })),
+    false,
+    manage,
   )
 }
 
@@ -372,38 +412,64 @@ function fileRows({ files, nextCursor, shares }: CloudLibrary) {
           data-name={file.name}
         >
           <div class="entry-identity">
-            <span class="entry-name">{entryLabel(file.name)}</span>
-            {fileLinks(file.name, linksByFile.get(file.id), now)}
+            <a
+              class="entry-name"
+              href={
+                '/api/transfers/files/' +
+                encodeURIComponent(file.id) +
+                '/download'
+              }
+              download={file.name}
+              title={'Download ' + file.name}
+            >
+              {entryLabel(file.name)}
+            </a>
+            <small class="file-subtitle">
+              {fileTypeLabel(file.name)}
+              <span class="compact-file-meta">
+                {' '}
+                · {sizeLabel(file.size)}
+                {file.expiresAt
+                  ? ' · Expires ' + dateLabel(file.expiresAt)
+                  : ''}
+              </span>
+            </small>
           </div>
           <span class="entry-size">
             {sizeLabel(file.size)}
-            {file.expiresAt ? ' · Expires ' + dateLabel(file.expiresAt) : null}
+            {file.expiresAt ? (
+              <small class="file-expiry">
+                Expires {dateLabel(file.expiresAt)}
+              </small>
+            ) : null}
           </span>
-          <div class="actions">
-            <button type="button" data-file-share>
-              Share
+          <div class="row-sharing">
+            {fileLinks(file.name, linksByFile.get(file.id), now)}
+          </div>
+          <div class="actions entry-actions">
+            {rowShare(file.name, file.id)}
+            <a
+              class="row-download"
+              href={
+                '/api/transfers/files/' +
+                encodeURIComponent(file.id) +
+                '/download'
+              }
+              download={file.name}
+              title={'Download ' + file.name}
+              aria-label={'Download ' + file.name}
+            >
+              {icon('download', 17)}
+            </a>
+            <button
+              type="button"
+              class="icon-btn file-options"
+              aria-haspopup="dialog"
+              aria-label={'More actions for ' + file.name}
+              data-file-actions
+            >
+              {icon('dots', 18)}
             </button>
-            <details class="file-more">
-              <summary aria-label={'More actions for ' + file.name}>
-                {icon('dots', 18)}
-              </summary>
-              <div>
-                {' '}
-                <a
-                  class="button"
-                  href={
-                    '/api/transfers/files/' +
-                    encodeURIComponent(file.id) +
-                    '/download'
-                  }
-                >
-                  Download
-                </a>
-                <button type="button" data-file-delete>
-                  Delete
-                </button>
-              </div>
-            </details>
           </div>
         </li>
       ))}
@@ -495,9 +561,7 @@ function shareRows(library: CloudLibrary) {
                         </button>
                       </>
                     ) : null}
-                    <button type="button" data-link-withdraw>
-                      Stop sharing
-                    </button>
+                    {fileLinks(title, [link], now, true)}
                   </div>
                 ) : null}
               </li>
@@ -524,12 +588,19 @@ function shareRows(library: CloudLibrary) {
 function fileContents(library: CloudLibrary) {
   return (
     <div id="file-contents">
-      {library.files.length
-        ? null
-        : empty(
-            'No files yet',
-            'Upload files to store them here and share them by link.',
-          )}
+      {library.files.length ? (
+        <div class="cloud-file-head" aria-hidden="true">
+          <span>Name</span>
+          <span>Sharing</span>
+          <span>Size</span>
+          <span>Actions</span>
+        </div>
+      ) : (
+        empty(
+          'No files yet',
+          'Upload files to store them here and share them by link.',
+        )
+      )}
       {fileRows(library)}
     </div>
   )

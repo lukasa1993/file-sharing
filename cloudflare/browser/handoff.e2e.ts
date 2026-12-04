@@ -123,12 +123,22 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     const entry = screen
       .getByRole('listitem')
       .filter({ has: screen.getByText(name, { exact: true }) })
-      .filter({ has: screen.getByRole('button', 'Share', { exact: true }) })
+      .filter({
+        has: screen.getByRole('button', 'Share ' + name, { exact: true }),
+      })
     await screen.getByRole('button', 'Share this file', { exact: true }).tap()
     const path = await createLink(screen, 'file')
     await app.open('/_/files')
     await entry.getByText('1 shared link', { exact: true }).tap()
-    await entry.getByRole('link', 'Manage ' + path, { exact: true }).tap()
+    const itemLinks = screen.getByRole('dialog', 'Shared links')
+    await expect(
+      itemLinks.getByRole('link', path, { exact: true }),
+    ).toBeVisible()
+    await expect(
+      itemLinks.getByRole('button', 'Copy ' + path, { exact: true }),
+    ).toBeVisible()
+    await itemLinks.getByRole('button', 'Close Shared links').tap()
+    await app.open('/_/shares')
     const listing = screen.getByRole('region', 'Shared links')
     await expect(listing.getByRole('link', name, { exact: true })).toBeVisible()
     await app.screenshot('cloud-workspace-with-files')
@@ -167,8 +177,10 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     const entry = screen
       .getByRole('listitem')
       .filter({ has: screen.getByText(name, { exact: true }) })
-      .filter({ has: screen.getByRole('button', 'Share', { exact: true }) })
-    await entry.getByRole('button', 'Share', { exact: true }).tap()
+      .filter({
+        has: screen.getByRole('button', 'Share ' + name, { exact: true }),
+      })
+    await entry.getByRole('button', 'Share ' + name, { exact: true }).tap()
     const path = await createLink(screen, 'file', true)
     await browser.clearCookies()
     await app.open(path)
@@ -206,7 +218,11 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
       .getByRole('listitem')
       .filter({ has: screen.getByText(path, { exact: true }) })
 
-    await row.getByRole('button', 'Stop sharing').tap()
+    await row.getByText('Manage', { exact: true }).tap()
+    await screen
+      .getByRole('dialog', 'Shared links')
+      .getByRole('button', 'Stop sharing')
+      .tap()
     await screen
       .getByRole('dialog', 'Stop sharing this link?')
       .getByRole('button', 'Stop sharing')

@@ -321,6 +321,49 @@ describe('working across the file workspace', { session: 'owner' }, () => {
     await expect(details.getByText('e2e', { exact: true })).toBeVisible()
   })
 
+  test('a Share click while scripts load opens the selected file', async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await app.open('/_/account')
+    let release = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let intercepted = () => {}
+    const started = new Promise<void>((resolve) => {
+      intercepted = resolve
+    })
+    const pattern = { method: 'GET', url: '**/assets/files.js' }
+    await browser.route(pattern, async (route) => {
+      intercepted()
+      await pending
+      await route.continue()
+    })
+    try {
+      await Promise.all([
+        app.open(root),
+        (async () => {
+          await started
+          try {
+            await screen
+              .getByRole('button', 'Share handoff.txt', { exact: true })
+              .tap()
+          } finally {
+            release()
+          }
+        })(),
+      ])
+    } finally {
+      release()
+      await browser.unroute(pattern)
+    }
+    const dialog = screen.getByRole('dialog', 'Share files')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('handoff.txt')
+  })
+
   test('folder actions follow the destination while a folder is opening', async ({
     app,
     browser,

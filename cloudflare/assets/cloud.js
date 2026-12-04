@@ -1,4 +1,4 @@
-import './library-ui.js'
+import { resumeRowShare } from './library-ui.js'
 import { uploadFile } from './transfer-client.js'
 
 const id = (name) => document.getElementById(name)
@@ -231,12 +231,24 @@ async function loadMoreFiles() {
 }
 
 function handleLibraryClick(event) {
-  const control = event.target.closest('button')
+  const control = event.target.closest('button, [data-share-entry]')
   if (!control) return
   const file = control.closest('[data-file]')?.dataset
   const link = control.closest('[data-link]')?.dataset
-  if (file && control.hasAttribute('data-file-share')) {
+  if (file && control.hasAttribute('data-share-entry')) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
     showEditor({ id: file.file, name: file.name })
+  } else if (file && control.hasAttribute('data-file-actions')) {
+    const panel = id('cloud-file-actions')
+    panel.dataset.file = file.file
+    panel.dataset.name = file.name
+    panel.querySelector('[data-cloud-action-name]').textContent = file.name
+    panel.querySelector('[data-action-download]').href =
+      '/api/transfers/files/' + encodeURIComponent(file.file) + '/download'
+    panel.showModal()
+  } else if (control.hasAttribute('data-close-file-actions')) {
+    id('cloud-file-actions').close()
   } else if (file && control.hasAttribute('data-file-delete')) {
     showConfirm(
       'Delete file?',
@@ -247,6 +259,7 @@ function handleLibraryClick(event) {
           '/api/transfers/files/' + encodeURIComponent(file.file),
           'DELETE',
         )
+        id('cloud-file-actions').close()
         id('notice').textContent = file.name + ' was deleted.'
       },
     )
@@ -263,6 +276,7 @@ function handleLibraryClick(event) {
       'Stop sharing',
       async () => {
         await api('/api/shares/' + encodeURIComponent(link.link), 'DELETE')
+        if (id('item-links').open) id('item-links').close()
         id('notice').textContent = 'Sharing stopped.'
       },
     )
@@ -285,6 +299,9 @@ async function copyLink(url, status) {
 
 function wireEditor() {
   id('cloud-library').addEventListener('click', handleLibraryClick)
+  id('item-links')
+    .querySelector('[data-close]')
+    .addEventListener('click', () => id('item-links').close())
   id('more-files')?.addEventListener('click', () => {
     withButton(id('more-files'), loadMoreFiles)
   })
@@ -502,7 +519,10 @@ async function initialize() {
     prepareRecipient(await api(linkEndpoint))
   } else if (page === 'home' || page === 'shares') {
     wireEditor()
-    if (page === 'home') wirePicker()
+    if (page === 'home') {
+      wirePicker()
+      resumeRowShare()
+    }
   }
 }
 

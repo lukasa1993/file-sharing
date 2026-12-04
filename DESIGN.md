@@ -14,8 +14,8 @@ The app serves Geist locally with system fallbacks. Page titles carry the larges
 
 ## Layout
 
-Files and Shared links stay in the top navigation at every width. The menu holds folder browsing, account and administrator tools. A single-column library follows the sending and requesting actions. Inside a folder, those actions fit beside its title. Storage and permissions open under Folder details and tools. Account and administration group related controls by task.
+Files and Shared links stay in the top navigation at every width. The menu opens from the left and holds folder browsing, account and administrator tools. A single-column library follows the sending and requesting actions. Inside a folder, those actions fit beside its title. Storage and permissions open under Folder details and tools. Account and administration group related controls by task.
 
 ## Components
 
-The grid distinguishes file types with an icon, a tinted preview area, and an extension when available. Each expanded file link shows its audience, status, recipient address, and management action. The link directory distinguishes downloads from file requests and supports filename, address and status filters. The share form leads with the audience and puts optional settings in a disclosure. An upload stays in its destination folder and shows progress and available recovery actions inline.
+The grid distinguishes file types with an icon, a tinted preview area, and an extension when available. File rows show type, size, sharing status and a direct download action. Opening a file’s links keeps its folder in place. Manage opens the selected link in a dialog. The link directory distinguishes downloads from file requests and supports filename, address and status filters. The share form leads with the audience and puts optional settings in a disclosure. An upload stays in its destination folder and shows progress and available recovery actions inline.

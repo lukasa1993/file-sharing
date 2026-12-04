@@ -466,6 +466,9 @@ export async function appRouter(
           links: links.get(entry.ref) ?? [],
         })),
         folderLinks: links.get(folder.ref) ?? [],
+        ...(model.user.admin
+          ? { owners: s.identity.listShareOwners(model.user) }
+          : {}),
         scope,
         query,
         permissions: actions.filter((a) =>

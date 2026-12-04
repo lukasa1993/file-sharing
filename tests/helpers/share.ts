@@ -12,10 +12,10 @@ export async function folder(screen: Screen, name: string) {
     .waitFor()
 }
 export async function shareItem(screen: Screen, name: string, upload = false) {
+  if (!upload) {
+    await screen.getByRole('button', 'Share ' + name, { exact: true }).tap()
+    return
+  }
   await screen.getByRole('button', 'Actions for ' + name, { exact: true }).tap()
-  await screen
-    .getByRole('button', upload ? 'Request uploads' : 'Create share link', {
-      exact: true,
-    })
-    .tap()
+  await screen.getByRole('button', 'Request uploads', { exact: true }).tap()
 }

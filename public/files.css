@@ -3100,14 +3100,14 @@ dialog {
 }
 .app > .rail {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: 0 auto 0 0;
   z-index: 12;
   width: min(310px, 88vw);
   transform: none;
   visibility: hidden;
   padding: 26px 16px 18px;
   border: 0;
-  border-inline-start: 1px solid var(--stroke);
+  border-inline-end: 1px solid var(--stroke);
 }
 .app[data-navigation='open'] > .rail {
   visibility: visible;
@@ -3177,7 +3177,7 @@ dialog {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-left: auto;
+  margin: 0;
   min-height: 42px;
   padding: 4px 9px;
   border: 0;
@@ -3325,4 +3325,352 @@ dialog {
 }
 .app[aria-busy='true'] main[inert] {
   opacity: 0.65;
+}
+
+/* Keep the file, its access state, and the actions on a single scan line. */
+.file-table[data-display='list'] :is(.file-head, [data-entry]) {
+  grid-template-columns:
+    22px minmax(135px, 1.75fr) minmax(120px, 1fr) minmax(50px, 0.32fr)
+    minmax(82px, 0.52fr) 142px;
+  grid-template-areas: 'select name sharing size modified actions';
+  column-gap: 12px;
+}
+.file-head label,
+.row-select {
+  grid-area: select;
+}
+.file-head [data-sort='name'],
+[data-display='list'] .entry-identity {
+  grid-area: name;
+}
+.sharing-column-title,
+[data-display='list'] .row-sharing {
+  grid-area: sharing;
+}
+.file-head [data-sort='size'],
+[data-display='list'] .entry-size {
+  grid-area: size;
+}
+.file-head [data-sort='mtime'],
+[data-display='list'] [data-entry] > time {
+  grid-area: modified;
+}
+.row-actions-title,
+[data-display='list'] .entry-actions {
+  grid-area: actions;
+}
+.row-actions-title {
+  text-align: right;
+  padding-right: 8px;
+}
+.file-table[data-display='list'] [data-entry] {
+  min-height: 70px;
+  padding-block: 7px;
+}
+.file-row .entry-identity {
+  padding: 0;
+}
+.file-row .entry-name {
+  min-height: 30px;
+}
+.file-row .entry-name > span:last-child {
+  overflow-wrap: anywhere;
+}
+.file-subtitle {
+  display: block;
+  margin-inline-start: 47px;
+  color: var(--secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.compact-file-meta {
+  display: none;
+}
+.row-sharing {
+  min-width: 0;
+}
+.file-sharing-cell {
+  min-width: 0;
+}
+.file-link-trigger,
+.manage-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 3px 5px;
+}
+.file-link-trigger:hover,
+.manage-link:hover,
+.row-download:hover {
+  background: var(--active);
+}
+.sharing-audience {
+  display: block;
+  margin: 0 0 2px 5px;
+  color: var(--secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.no-file-links {
+  color: var(--secondary);
+  font-size: 0.82rem;
+  padding-inline-start: 5px;
+}
+.row-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  min-width: 34px;
+  color: var(--secondary);
+  border-radius: 8px;
+}
+.file-row .entry-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.file-row .entry-actions .row-share {
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--panel);
+  min-height: 36px;
+  padding: 3px 9px;
+}
+.file-row .entry-actions .row-share:hover {
+  background: var(--active);
+}
+.file-table[data-display='grid'] .file-subtitle {
+  margin: 5px 0;
+}
+.file-table[data-display='grid'] .row-sharing {
+  margin-block: 3px;
+}
+.file-link-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.file-link-list li {
+  display: grid;
+  gap: 8px;
+  padding: 16px 0;
+  border-top: 1px solid var(--stroke);
+}
+.file-link-list small,
+.link-file-name {
+  color: var(--secondary);
+}
+.file-link-list .file-link-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.file-link-list .recipient-address,
+.link-file-name {
+  overflow-wrap: anywhere;
+}
+.file-link-list .recipient-address {
+  color: var(--secondary);
+  font-size: 0.85rem;
+}
+.file-link-commands,
+.manage-link-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.file-link-commands button,
+.manage-link-tools button {
+  min-height: 40px;
+}
+.file-link-list [data-copy-feedback]:empty {
+  display: none;
+}
+.manage-link-tools {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+}
+.manage-link-tools[hidden] {
+  display: none;
+}
+.file-link-commands [aria-busy='true'] {
+  cursor: progress;
+}
+.link-file-name {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+@media (max-width: 960px) {
+  .file-table[data-display='list'] :is(.file-head, [data-entry]) {
+    grid-template-columns:
+      20px minmax(98px, 1.45fr) minmax(88px, 1fr)
+      57px 132px;
+    grid-template-areas: 'select name sharing size actions';
+  }
+}
+@media (max-width: 650px) {
+  .app .masthead .nav-toggle {
+    width: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+  .app .masthead .nav-toggle span {
+    display: none;
+  }
+  .file-table[data-display='list'] .file-head {
+    grid-template-columns: 20px 1fr;
+    grid-template-areas: 'select name';
+  }
+  .file-table[data-display='list']
+    .file-head
+    :is(
+      .sharing-column-title,
+      .row-actions-title,
+      [data-sort='size'],
+      [data-sort='mtime']
+    ) {
+    display: none;
+  }
+  .file-table[data-display='list'] [data-entry] {
+    grid-template-columns: 19px minmax(0, 1fr) auto;
+    grid-template-areas: 'select name name' '. sharing actions';
+    gap: 1px 6px;
+    padding: 10px;
+    min-height: 90px;
+  }
+  .file-table[data-display='list'] .row-select {
+    align-self: start;
+    padding-top: 8px;
+  }
+  .file-table[data-display='list'] [data-entry] > :is(.entry-size, time) {
+    display: none;
+  }
+  .file-row .entry-identity .file-subtitle {
+    margin-inline-start: 36px;
+  }
+  .file-table[data-display='list'] .entry-name {
+    min-height: 34px;
+  }
+  .file-subtitle .compact-file-meta {
+    display: inline;
+  }
+  .file-table[data-display='grid'] .compact-file-meta {
+    display: none;
+  }
+  .file-row .entry-actions .row-share,
+  .entry-actions .row-download,
+  .file-row .entry-actions :is([data-row-menu], .file-options),
+  .file-link-trigger {
+    min-height: 44px;
+  }
+  .entry-actions .row-download,
+  .file-row .entry-actions :is([data-row-menu], .file-options) {
+    min-width: 36px;
+  }
+  .file-row .entry-actions .row-share {
+    padding-inline: 9px;
+  }
+  .row-sharing .sharing-audience {
+    display: none;
+  }
+  .file-row .entry-actions {
+    align-self: center;
+  }
+}
+
+.file-row a.row-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-decoration: none;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.share-opening {
+  display: none;
+}
+.share-opening:target {
+  display: block;
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  color: var(--secondary);
+  font-size: 0.72rem;
+}
+dialog[data-covered] {
+  opacity: 0;
+  pointer-events: none;
+}
+dialog[data-covered]::backdrop {
+  background: transparent;
+}
+.file-table:not([data-display='grid']) .entry-identity:has(.file-subtitle) {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+}
+.file-table:not([data-display='grid'])
+  .entry-identity:has(.file-subtitle)
+  .entry-name {
+  grid-column: 1/-1;
+  grid-row: 1/3;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  gap: 0 10px;
+  min-height: 44px;
+}
+.file-table:not([data-display='grid']) .entry-identity .entry-icon {
+  grid-column: 1;
+  grid-row: 1/3;
+  align-self: center;
+}
+.file-table:not([data-display='grid'])
+  .entry-identity
+  .entry-name
+  > span:last-child {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+}
+.file-table:not([data-display='grid']) .entry-identity .file-subtitle {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  margin: 1px 0 0;
+  pointer-events: none;
+}
+@media (min-width: 651px) {
+  .file-table:not([data-display='grid']) .entry-actions {
+    display: grid;
+    grid-template-columns: auto 32px 32px;
+    gap: 2px;
+    align-items: center;
+    justify-content: end;
+  }
+  .entry-actions .row-share {
+    grid-column: 1;
+  }
+  .entry-actions .row-download {
+    grid-column: 2;
+  }
+  .entry-actions :is([data-row-menu], .file-options) {
+    grid-column: 3;
+  }
+}
+@media (max-width: 650px) {
+  .file-table[data-display='list'] [data-entry] {
+    padding-block: 7px;
+  }
 }

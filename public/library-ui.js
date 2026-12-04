@@ -87,6 +87,22 @@ document.addEventListener('click', (event) => {
 })
 
 document.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-file-links]')
+  if (!trigger) return
+  const panel = document.getElementById('item-links')
+  panel.dataset.returnRow =
+    trigger.closest(
+      '[data-entry], [data-file], [data-share-record], [data-link]',
+    )?.id || ''
+  panel.querySelector('[data-link-file]').textContent =
+    trigger.dataset.fileLinks
+  const list = trigger.parentElement
+    .querySelector('template')
+    .content.cloneNode(true)
+  panel.querySelector('[data-item-links]').replaceChildren(list)
+  panel.showModal()
+})
+document.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-copy-path]')
   if (!button) return
   const output = button.closest('li').querySelector('[data-copy-feedback]')
@@ -104,3 +120,40 @@ document.addEventListener('click', (event) => {
       output.textContent = 'Use the recipient link above to copy its address.'
     })
 })
+
+// A real fragment keeps the user's first click while the page modules load.
+export function resumeRowShare() {
+  const target = document.getElementById(location.hash.slice(1))
+  if (!target?.hasAttribute('data-share-opening')) return
+  const trigger = target.previousElementSibling
+  history.replaceState(history.state, '', location.pathname + location.search)
+  trigger.focus({ preventScroll: true })
+  trigger.click()
+}
+document.addEventListener('keydown', (event) => {
+  if (event.key === ' ' && event.target.matches('a[data-share-entry]')) {
+    event.preventDefault()
+    event.target.click()
+  }
+})
+
+// Show just the active dialog while the native modal stack preserves keyboard return.
+document.addEventListener(
+  'beforetoggle',
+  (event) => {
+    if (
+      event.newState !== 'open' ||
+      !(event.target instanceof HTMLDialogElement)
+    )
+      return
+    const previous = document.querySelector('dialog[open]:not([data-covered])')
+    if (!previous || previous === event.target) return
+    previous.setAttribute('data-covered', '')
+    event.target.addEventListener(
+      'close',
+      () => previous.removeAttribute('data-covered'),
+      { once: true },
+    )
+  },
+  true,
+)

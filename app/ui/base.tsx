@@ -358,6 +358,17 @@ export function appShell(
       <div class="work">
         <header class="topbar masthead">
           <div class="masthead-inner">
+            <button
+              type="button"
+              class="nav-toggle"
+              data-navigation
+              aria-controls="navigation"
+              aria-label="Menu"
+              aria-expanded="false"
+            >
+              {icon('menu', 19)}
+              <span>Menu</span>
+            </button>
             <a class="brand masthead-brand" href="/_/files" aria-label={root}>
               {brandmark()}
               <span>{root}</span>
@@ -376,15 +387,6 @@ export function appShell(
                 Shared links
               </a>
             </nav>
-            <button
-              type="button"
-              class="nav-toggle"
-              data-navigation
-              aria-controls="navigation"
-              aria-expanded="false"
-            >
-              {icon('menu', 18)}Menu
-            </button>
           </div>
         </header>
         <main id="workspace" tabindex={-1}>
@@ -489,65 +491,176 @@ export function sharingDesk(
     </section>
   )
 }
+export type FileLink = {
+  id: string
+  path: string
+  audience: string
+  status: string
+  purpose?: string
+  expires?: string
+  cloud?: boolean
+}
 export function fileLinkList(
   name: string,
-  links: { path: string; manage: string; audience: string; status: string }[],
+  links: FileLink[],
   folder = false,
+  manage = false,
 ) {
-  if (!links.length) return null
+  const first = links[0]
+  if (!first)
+    return folder ? null : <span class="no-file-links">No links to manage</span>
+  const active = links.filter(
+    (link) => link.status === 'Active' || link.status === 'Expires soon',
+  )
+  const audiences = [...new Set(active.map((link) => link.audience))]
+  const summary =
+    active.length === 0
+      ? 'None active'
+      : active.length < links.length
+        ? active.length + ' active'
+        : audiences.length === 1
+          ? audiences[0]
+          : 'Different audiences'
   return (
-    <details class="entry-links">
-      <summary
-        aria-label={'Shared links for ' + name + ' (' + links.length + ')'}
+    <div class="file-sharing-cell">
+      <button
+        type="button"
+        class="file-link-trigger"
+        data-file-links={name}
+        aria-haspopup="dialog"
+        aria-label={
+          manage
+            ? 'Manage ' + first.path
+            : 'Shared links for ' + name + ' (' + links.length + ')'
+        }
       >
-        {icon('share', 14)}
-        {folder
-          ? 'Links to this folder (' + links.length + ')'
-          : links.length +
-            (links.length === 1 ? ' shared link' : ' shared links')}
-        {icon('down', 12)}
-      </summary>
-      <ul>
-        {links.map((link) => (
-          <li>
-            {link.status === 'Active' ? (
-              <a
-                href={link.path}
-                target="_blank"
-                rel="noopener"
-                title="Open recipient link"
-              >
-                {link.path}
-              </a>
-            ) : (
-              <strong class="inactive-path">{link.path}</strong>
-            )}
-            <span class="link-audience">
-              {link.audience} · {link.status}
-            </span>
-            <div class="entry-link-tools">
-              {link.status === 'Active' ? (
-                <button
-                  type="button"
-                  class="entry-copy"
-                  data-copy-path={link.path}
-                  aria-label={'Copy ' + link.path}
-                >
-                  {icon('copy', 14)}
-                  <span>Copy</span>
-                </button>
-              ) : null}
-              <a href={link.manage} aria-label={'Manage ' + link.path}>
-                Manage
-              </a>
-            </div>
-            <small data-copy-feedback role="status"></small>
-          </li>
-        ))}
-      </ul>
-    </details>
+        {icon(manage ? 'settings' : 'share', 15)}
+        <span>
+          {manage
+            ? 'Manage'
+            : folder
+              ? 'Links to this folder (' + links.length + ')'
+              : links.length === 1 && first.purpose === 'File request'
+                ? '1 file request'
+                : links.length +
+                  (links.length === 1 ? ' shared link' : ' shared links')}
+        </span>
+      </button>
+      {manage ? null : <small class="sharing-audience">{summary}</small>}
+      <template data-link-list>
+        <ul class="file-link-list">
+          {links.map((link) => {
+            const usable = active.includes(link)
+            return (
+              <li data-link={link.id} data-path={link.path}>
+                <div class="file-link-line">
+                  <strong>{link.audience}</strong>
+                  <span class="share-status" data-status={link.status}>
+                    {link.status}
+                  </span>
+                </div>
+                {link.purpose || link.expires ? (
+                  <small>
+                    {[link.purpose, link.expires].filter(Boolean).join(' · ')}
+                  </small>
+                ) : null}
+                {usable ? (
+                  <a
+                    class="recipient-address"
+                    href={link.path}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {link.path}
+                  </a>
+                ) : (
+                  <span class="recipient-address">{link.path}</span>
+                )}
+                <div class="file-link-commands">
+                  {usable ? (
+                    <button
+                      type="button"
+                      data-copy-path={link.path}
+                      aria-label={'Copy ' + link.path}
+                    >
+                      {icon('copy', 15)}Copy link
+                    </button>
+                  ) : null}
+                  {link.cloud ? (
+                    link.status !== 'Withdrawn' ? (
+                      <button type="button" data-link-withdraw>
+                        Stop sharing
+                      </button>
+                    ) : null
+                  ) : (
+                    <button
+                      type="button"
+                      data-manage-id={link.id}
+                      aria-label={'Manage ' + link.path}
+                    >
+                      {icon('settings', 15)}Manage
+                    </button>
+                  )}
+                </div>
+                <small data-copy-feedback role="status"></small>
+              </li>
+            )
+          })}
+        </ul>
+      </template>
+    </div>
   )
 }
+export function rowShare(name: string, id: string) {
+  const target = 'send-file-' + id
+  return (
+    <>
+      <a
+        class="row-share"
+        href={'#' + target}
+        role="button"
+        aria-haspopup="dialog"
+        aria-label={'Share ' + name}
+        data-share-entry
+      >
+        {icon('share', 15)}
+        <span>Share</span>
+      </a>
+      <small class="share-opening" data-share-opening id={target} role="status">
+        Opening sharing…
+      </small>
+    </>
+  )
+}
+export function fileLinksDialog() {
+  return dialog(
+    'item-links',
+    'Shared links',
+    <div>
+      <p class="link-file-name" data-link-file></p>
+      <div data-item-links></div>
+    </div>,
+  )
+}
+export function fileTypeLabel(name: string, folder = false) {
+  if (folder) return 'Folder'
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase()
+  if (!ext) return 'File'
+  if (['txt', 'md', 'rtf'].includes(ext)) return 'Text document'
+  if (ext === 'pdf') return 'PDF document'
+  if (['doc', 'docx', 'odt'].includes(ext)) return 'Document'
+  const kind = fileGlyph(name)
+  const names: Partial<Record<Glyph, string>> = {
+    image: 'Image',
+    sheet: 'Spreadsheet',
+    film: 'Video',
+    music: 'Audio',
+    archive: 'Archive',
+    code: 'Code',
+  }
+  return names[kind] ?? ext.toUpperCase() + ' file'
+}
+
 export function linkSearch() {
   return (
     <>
