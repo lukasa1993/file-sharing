@@ -12,6 +12,7 @@ COPY tsconfig.json server.ts ./
 COPY app ./app
 COPY shared ./shared
 COPY public ./public
+COPY cloudflare/assets/cloud.js cloudflare/assets/cloud.css ./cloudflare/assets/
 COPY scripts/build.ts ./scripts/build.ts
 COPY scripts/ops.ts scripts/storage-inventory.ts ./scripts/
 RUN bun scripts/build.ts && mkdir -p /app/operator/scripts && \

@@ -8,6 +8,10 @@
 !app/**
 !public/
 !public/**
+!cloudflare/
+!cloudflare/assets/
+!cloudflare/assets/cloud.js
+!cloudflare/assets/cloud.css
 !scripts/
 !scripts/ops.ts
 !scripts/storage-inventory.ts
