@@ -22,6 +22,9 @@
     "wrangler": "4.169.0",
     "zod": "4.6.7"
   },
+  "overrides": {
+    "ws": "8.23.0"
+  },
   "scripts": {
     "test:e2e": "e2e run",
     "dev": "bun run --watch server.ts",
