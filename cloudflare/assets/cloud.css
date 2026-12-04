@@ -319,10 +319,9 @@
 .cloud-file-head {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(130px, 1.7fr) minmax(120px, 1fr) minmax(
-      56px,
-      0.55fr
-    ) 142px;
+  grid-template-columns:
+    minmax(130px, 1.7fr) minmax(120px, 1fr) minmax(56px, 0.55fr)
+    142px;
   gap: 20px;
   padding: 10px 16px;
   font-size: 0.78rem;

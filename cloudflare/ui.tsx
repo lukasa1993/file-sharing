@@ -1,4 +1,5 @@
 /** @jsxImportSource remix/component */
+import { workspaceAssetPath } from '../app/ui/workspace-assets.ts'
 import { renderToString } from 'remix/component/server'
 import {
   appShell,
@@ -341,7 +342,10 @@ export async function renderUploadRequest(
     'system',
     error
       ? { script: null }
-      : { script: '/assets/cloud.js', stylesheet: '/assets/cloud.css' },
+      : {
+          script: workspaceAssetPath + 'cloud.js',
+          stylesheet: workspaceAssetPath + 'cloud.css',
+        },
   )
 }
 
@@ -642,7 +646,10 @@ export async function renderCloudPage(
           : kind === 'account'
             ? 'Account'
             : 'Shared file'
-  const assets = { script: '/assets/cloud.js', stylesheet: '/assets/cloud.css' }
+  const assets = {
+    script: workspaceAssetPath + 'cloud.js',
+    stylesheet: workspaceAssetPath + 'cloud.css',
+  }
   if (kind === 'share') {
     return documentPage(
       heading,

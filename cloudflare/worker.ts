@@ -18,6 +18,10 @@ import {
   renderUploadRequest,
 } from './ui.tsx'
 import type { OwnerShare } from '../shared/shares.ts'
+import {
+  cloudWorkspaceAssets,
+  workspaceAssetPath,
+} from '../app/ui/workspace-assets.ts'
 import { renderError } from '../app/ui/base'
 import { renderLogin } from '../app/ui/login.tsx'
 import { workspaceStylesheetName } from '../app/ui/stylesheet.ts'
@@ -437,6 +441,21 @@ export function createCloudWorker(fixtureStorageOrigin?: string) {
             ),
             storageOrigin,
           )
+        if (url.pathname.startsWith(workspaceAssetPath)) {
+          const filename = url.pathname.slice(workspaceAssetPath.length)
+          if (!cloudWorkspaceAssets.has(filename))
+            throw new TransferError(404, 'Asset not found')
+          const asset = await env.ASSETS.fetch(
+            new Request(url.origin + '/assets/' + filename, request),
+          )
+          const response = new Response(asset.body, asset)
+          if (asset.ok)
+            response.headers.set(
+              'Cache-Control',
+              'public, max-age=31536000, immutable',
+            )
+          return protectedResponse(response, storageOrigin)
+        }
         if (
           url.pathname.startsWith('/assets/') &&
           assets.has(url.pathname.slice('/assets/'.length))

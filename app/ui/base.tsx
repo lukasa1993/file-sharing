@@ -1,4 +1,8 @@
 /** @jsxImportSource remix/component */
+import {
+  workspaceAssetDirectory,
+  workspaceAssetPath,
+} from './workspace-assets.ts'
 import type { RemixNode } from 'remix/component'
 import { renderToString } from 'remix/component/server'
 import { defaultBrand, type ResourceRef, type User } from '../contracts'
@@ -169,14 +173,19 @@ export async function documentPage(
         <meta name="csrf-token" content={csrf} />
         <title>{title + ' · ' + brand}</title>
         <link rel="icon" href="/assets/workspace-icon" />
-        <link rel="stylesheet" href={workspaceStylesheetHref} />
+        <link
+          rel="stylesheet"
+          href={
+            workspaceStylesheetHref + '?workspace=' + workspaceAssetDirectory
+          }
+        />
         {assets.stylesheet ? (
           <link rel="stylesheet" href={assets.stylesheet} />
         ) : null}
         {assets.script !== null ? (
           <script
             type="module"
-            src={assets.script ?? '/assets/files.js'}
+            src={assets.script ?? workspaceAssetPath + 'files.js'}
           ></script>
         ) : null}
       </head>

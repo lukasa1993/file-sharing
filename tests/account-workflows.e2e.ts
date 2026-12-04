@@ -391,7 +391,7 @@ describe('accounts and administration', { session: 'owner' }, () => {
     browser,
   }) => {
     const group = 'Native-' + randomUUID().slice(0, 8)
-    await browser.route('**/assets/*.js', (route) => route.abort())
+    await browser.route('**/*.js', (route) => route.abort())
     await app.open('/_/admin')
     const create = await form(screen, 'Create group')
     await create.getByLabel('Group name').fill(group)
@@ -408,7 +408,7 @@ describe('accounts and administration', { session: 'owner' }, () => {
     { trace: 'off', video: 'off' },
     async ({ app, browser, screen }) => {
       const label = 'native-reader-' + randomUUID().slice(0, 8)
-      await browser.route('**/assets/*.js', (route) => route.abort())
+      await browser.route('**/*.js', (route) => route.abort())
       await app.open('/_/account')
       const create = await form(screen, 'Create API token')
       await create.getByLabel('Label').fill(label)

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { workspaceAssetPath } from '../../app/ui/workspace-assets.ts'
 import { workspaceStylesheetHref } from '../../app/ui/stylesheet.ts'
 import {
   createCloudWorker,
@@ -58,7 +59,19 @@ test('only packaged assets and application shells are available outside the meta
   expect(await (await send('/login')).text()).toContain(workspaceStylesheetHref)
   expect((await send(workspaceStylesheetHref)).status).toBe(200)
   expect((await send('/assets/transfer-client.js')).status).toBe(200)
+  for (const name of [
+    'cloud.js',
+    'library-ui.js',
+    'transfer-client.js',
+    'cloud.css',
+  ]) {
+    const asset = await send(workspaceAssetPath + name)
+    expect(asset.status).toBe(200)
+    expect(asset.headers.get('Cache-Control')).toContain('immutable')
+  }
   for (const path of [
+    workspaceAssetPath + 'worker.ts',
+    '/assets/workspace-obsolete/cloud.js',
     '/internal/maintenance',
     '/assets/worker.ts',
     '/objects/foreign',

@@ -321,6 +321,30 @@ describe('working across the file workspace', { session: 'owner' }, () => {
     await expect(details.getByText('e2e', { exact: true })).toBeVisible()
   })
 
+  test('a returning owner can share when the old workspace scripts are still cached', async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    // These unversioned URLs are still fresh in browsers that visited before the upgrade.
+    for (const name of ['files.js', 'library-ui.js']) {
+      await browser.route(
+        { method: 'GET', url: '**/assets/' + name },
+        (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'text/javascript',
+            body: 'export {}',
+          }),
+      )
+    }
+    await app.open(root)
+    await screen.getByRole('button', 'Share handoff.txt', { exact: true }).tap()
+    const editor = screen.getByRole('dialog', 'Share files')
+    await expect(editor).toBeVisible()
+    await expect(editor).toContainText('handoff.txt')
+  })
+
   test('a Share click while scripts load opens the selected file', async ({
     app,
     browser,
@@ -335,7 +359,7 @@ describe('working across the file workspace', { session: 'owner' }, () => {
     const started = new Promise<void>((resolve) => {
       intercepted = resolve
     })
-    const pattern = { method: 'GET', url: '**/assets/files.js' }
+    const pattern = { method: 'GET', url: '**/workspace-*/files.js' }
     await browser.route(pattern, async (route) => {
       intercepted()
       await pending

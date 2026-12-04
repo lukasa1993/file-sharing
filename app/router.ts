@@ -37,6 +37,10 @@ import {
   renderAccount,
   renderShares,
 } from './ui/index.tsx'
+import {
+  nativeWorkspaceAssets,
+  workspaceAssetDirectory,
+} from './ui/workspace-assets.ts'
 import { buildUiAssets } from './ui/assets.ts'
 import { workspaceStylesheetName } from './ui/stylesheet.ts'
 import { refUrl } from './ui/base.tsx'
@@ -81,6 +85,7 @@ const routes = route({
   health: '/healthz',
   ready: '/readyz',
   assets: '/assets/:name.:extension',
+  workspaceAsset: '/assets/:release/:name.:extension',
   workspaceIcon: '/assets/workspace-icon',
 })
 type Endpoint = { request: Request; url: URL }
@@ -362,15 +367,29 @@ export async function appRouter(
         headers: { 'Cache-Control': 'public, max-age=0, must-revalidate' },
       }),
   )
-  router.get(routes.assets, (ctx) => {
-    const asset = assets.get(`${ctx.params.name}.${ctx.params.extension}`)
+  function serveAsset(name: string, versioned: boolean) {
+    const asset = assets.get(name)
     if (!asset) throw new AppError(404, 'Asset not found')
     return new Response(asset, {
       headers: {
         'Content-Type': asset.type || 'application/octet-stream',
-        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'Cache-Control': versioned
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=0, must-revalidate',
       },
     })
+  }
+  router.get(routes.assets, (ctx) =>
+    serveAsset(ctx.params.name + '.' + ctx.params.extension, false),
+  )
+  router.get(routes.workspaceAsset, (ctx) => {
+    const name = ctx.params.name + '.' + ctx.params.extension
+    if (
+      ctx.params.release !== workspaceAssetDirectory ||
+      !nativeWorkspaceAssets.has(name)
+    )
+      throw new AppError(404, 'Asset not found')
+    return serveAsset(name, true)
   })
   router.get(routes.files, async (ctx) => {
     const workspace = shell(ctx)

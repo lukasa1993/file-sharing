@@ -179,10 +179,13 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
       location.assign(r.url)
       return
     }
-    const stylesheet = 'head > link[rel="stylesheet"]'
+    const css = 'head > link[rel="stylesheet"]'
+    const module = 'head > script[type="module"][src]'
     if (
-      $(stylesheet)?.getAttribute('href') !==
-      doc.querySelector(stylesheet)?.getAttribute('href')
+      $(css)?.getAttribute('href') !==
+        doc.querySelector(css)?.getAttribute('href') ||
+      $(module)?.getAttribute('src') !==
+        doc.querySelector(module)?.getAttribute('src')
     ) {
       // The new page belongs to another release and needs its own assets.
       location[replace || pop ? 'replace' : 'assign'](r.url)
