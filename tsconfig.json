@@ -62,6 +62,8 @@
     "shared",
     "cloudflare/browser",
     "cloudflare/e2e.config.ts",
+    "cloudflare.config.ts",
+    "wrangler.config.ts",
     "e2e.config.ts"
   ],
   "exclude": ["tests/cloudflare", "scripts/cloud-fixture-worker.ts"]

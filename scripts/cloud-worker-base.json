@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/wrangler/config-schema.json",
+  "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "lshare",
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-11-27",
@@ -28,9 +28,7 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": [
-        "CloudWorkspace"
-      ]
+      "new_sqlite_classes": ["CloudWorkspace"]
     }
   ],
   "r2_buckets": [
@@ -45,9 +43,7 @@
     }
   ],
   "triggers": {
-    "crons": [
-      "*/5 * * * *"
-    ]
+    "crons": ["*/5 * * * *"]
   },
   "vars": {
     "PUBLIC_ORIGIN": "https://dl.ldev.cloud",

@@ -12,6 +12,7 @@
     "@types/bun": "1.4.5",
     "ai": "7.0.183",
     "aws4fetch": "1.0.20",
+    "cf": "1.0.0-rc.7",
     "e2e": "0.25.0",
     "istanbul-lib-coverage": "3.2.2",
     "istanbul-lib-instrument": "6.0.3",
@@ -52,7 +53,7 @@
     "cloud:check": "bun scripts/cloud-preflight.ts",
     "cloud:e2e": "bun scripts/cloud-fixture.ts",
     "cloud:deploy": "bun scripts/cloud-deploy.ts",
-    "build:cloudflare": "bun run cloud:assets && wrangler deploy --dry-run --outdir .cloudflare/bundle"
+    "build:cloudflare": "bun run cloud:assets && cf build && cf deploy --prebuilt --dry-run"
   },
   "dependencies": {
     "effect": "4.1.7",

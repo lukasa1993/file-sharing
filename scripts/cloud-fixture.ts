@@ -207,8 +207,8 @@ process.on('SIGINT', interrupt)
 process.on('SIGTERM', interrupt)
 try {
   const ports = new Set<number>()
-  while (ports.size < 4) ports.add(await port())
-  const [http, storage, consolePort, inspector] = [...ports]
+  while (ports.size < 3) ports.add(await port())
+  const [http, storage, consolePort] = [...ports]
   const app = 'http://127.0.0.1:' + http,
     s3 = 'http://127.0.0.1:' + storage
   const spool = join(tmp, 'mail'),
@@ -293,7 +293,9 @@ try {
       )
     await delay(200, undefined, { signal: signal.signal })
   }
-  const config = await Bun.file(join(root, 'wrangler.jsonc')).json()
+  const config = await Bun.file(
+    join(root, 'scripts/cloud-worker-base.json'),
+  ).json()
   delete config.$schema
   delete config.routes
   delete config.triggers
@@ -324,7 +326,7 @@ try {
       '--port',
       String(http),
       '--inspector-port',
-      String(inspector),
+      '0',
       '--persist-to',
       join(tmp, 'state'),
       '--config',

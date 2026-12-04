@@ -472,7 +472,9 @@ export async function checkAccount(settings: Account, prepare: boolean) {
 export async function pack(config: Account | null, publish: boolean) {
   const temp = await mkdtemp(join(tmpdir(), 'lshare-worker-build-'))
   try {
-    const manifest = await Bun.file(join(cloudRoot, 'wrangler.jsonc')).json()
+    const manifest = await Bun.file(
+      join(cloudRoot, 'scripts/cloud-worker-base.json'),
+    ).json()
     delete manifest.$schema
     manifest.main = join(cloudRoot, 'cloudflare/worker.ts')
     manifest.assets.directory = join(temp, 'public')

@@ -16,7 +16,8 @@ export const qualityFiles = [
   'package.json',
   'tsconfig.json',
   'tsconfig.cloudflare.json',
-  'wrangler.jsonc',
+  'cloudflare.config.ts',
+  'wrangler.config.ts',
   'e2e.config.ts',
 ]
 

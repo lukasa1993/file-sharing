@@ -38,7 +38,24 @@ The standalone smoke also reserves the 4 GB limit, verifies the 3.6 GB capacity 
 | `R2_JURISDICTION` | Optional. Use `eu` or `fedramp` only for a bucket in that jurisdiction. The deployer sets both the native binding and the signed endpoint accordingly. |
 | `CLOUD_ADMIN_EMAIL` | Optional deployment variable. The account with this exact email gains admin privileges after email and password activation. Keep object-expiration lifecycle rules off the `files/` prefix when configured. |
 
-## Publish
+## Deploy GitHub pushes with Workers Builds
+
+In the Cloudflare dashboard, open **Workers & Pages → lshare → Settings → Builds → Connect**. Grant the Cloudflare GitHub app access to `lukasa1993/file-sharing` and select that repository. Use the following settings for the existing Worker. [Workers Builds Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/) · [Build configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | `/` |
+| Build command | `bun test tests/cloudflare && bun run build:cloudflare` |
+| Deploy command | `bun run cf deploy --prebuilt --no-provision` |
+| Non-production branch builds | Disabled |
+| Build environment | `NODE_VERSION=24.22.3`, `BUN_VERSION=1.4.5`, and `R2_ACCOUNT_ID` set to the account ID of the existing Worker and bucket |
+
+Copy any existing `R2_JURISDICTION` and `CLOUD_ADMIN_EMAIL` settings into Workers Builds so the new version retains its bucket location and administrator. Cloudflare supplies the build's deployment credential. The Worker keeps its four existing runtime secrets on Cloudflare. Complete the initial resource provisioning below before connecting a fresh installation.
+
+Each push to `main` runs the Cloudflare tests, stages the web assets and builds with the pinned `cf` CLI. The deploy command publishes that build to `dl.ldev.cloud`. In the Worker's **Deployments** tab, match the build's Git commit to the push. [Cloudflare CLI deployments](https://developers.cloudflare.com/cf/projects/)
+
+## Provision resources or deploy manually
 
 For a shell-free deployment, open the repository’s **Settings → Environments**, create `cloudflare-production`, and enter the six required deployment secrets from the table. Open **Actions → Deploy lshare to Cloudflare → Run workflow** on the default branch. The manual workflow installs the locked toolchain, tests Cloudflare services, builds the production bundle, prepares storage and deploys. [GitHub deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
