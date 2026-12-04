@@ -321,6 +321,49 @@ describe('working across the file workspace', { session: 'owner' }, () => {
     await expect(details.getByText('e2e', { exact: true })).toBeVisible()
   })
 
+  test('folder actions follow the destination while a folder is opening', async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const parent = 'Opening ' + randomUUID()
+    await app.open(root)
+    await seedDirectories(browser, [], [parent])
+    await app.open(root)
+    let release: () => void = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const pattern = { method: 'GET', url: '**/_/files?*' }
+    await browser.route(pattern, async (route) => {
+      await pending
+      await route.continue()
+    })
+    try {
+      await link(screen, parent).tap()
+      await browser.locator('main[inert]').waitFor()
+      expect(
+        await browser.evaluate(
+          () =>
+            document.querySelector('[data-action="createDir"]')?.closest('main')
+              ?.inert === true,
+        ),
+      ).toBe(true)
+      await browser.keyboard.press('Control+a')
+      expect(
+        await browser.evaluate(
+          () => !!document.querySelector('[data-select]:checked'),
+        ),
+      ).toBe(false)
+    } finally {
+      release()
+    }
+    await screen.getByRole('heading', parent, { level: 1 }).waitFor()
+    await browser.unroute(pattern)
+    await screen.getByRole('button', 'New folder').tap()
+    await expect(screen.getByRole('dialog', 'New folder')).toBeVisible()
+  })
+
   test('a failed navigation keeps the open workspace available for a retry', async ({
     app,
     browser,

@@ -383,7 +383,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.target.closest('.rail')) return
   if (
     e.target.closest('input,textarea,select,dialog,[contenteditable=true]') ||
-    !manager()
+    !manager() ||
+    $('#workspace').inert
   )
     return
   const modifier = e.ctrlKey || e.metaKey,

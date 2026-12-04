@@ -152,6 +152,8 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
   const request = new AbortController()
   controller = request
   const current = $('.app')
+  const outgoing = current.querySelector('main')
+  outgoing.inert = true
   current.setAttribute('aria-busy', 'true')
   try {
     const r = await fetch(dest.href, {
@@ -171,6 +173,7 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
     }
     const doc = new DOMParser().parseFromString(await r.text(), 'text/html'),
       next = doc.querySelector('.app')
+    if (request.signal.aborted) return
     if (!next || next.dataset.account !== current.dataset.account) {
       location.assign(r.url)
       return
@@ -199,7 +202,10 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
   } catch (e) {
     if (!request.signal.aborted) notice(e.message, true)
   } finally {
-    current.removeAttribute('aria-busy')
+    if (controller === request) {
+      outgoing.inert = false
+      current.removeAttribute('aria-busy')
+    }
   }
 }
 export function refresh() {

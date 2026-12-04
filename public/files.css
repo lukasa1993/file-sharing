@@ -3320,3 +3320,9 @@ dialog {
   overflow-wrap: anywhere;
   margin-top: 4px;
 }
+.app[aria-busy='true'] .masthead {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.app[aria-busy='true'] main[inert] {
+  opacity: 0.65;
+}

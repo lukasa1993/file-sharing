@@ -63,6 +63,9 @@ describe('sharing with recipients', { session: 'owner' }, () => {
     const nested = filePayload('recipient.txt', 'Nested recipient bytes.')
     await folder(screen, directory)
     await screen.getByRole('link', directory, { exact: true }).tap()
+    await screen
+      .getByRole('heading', directory, { exact: true, level: 1 })
+      .waitFor()
     await uploadFiles(screen, [nested])
     await app.open('/_/files?mount=e2e')
     await screen
@@ -135,6 +138,9 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       child = 'week-two'
     await folder(screen, directory)
     await screen.getByRole('link', directory, { exact: true }).tap()
+    await screen
+      .getByRole('heading', directory, { exact: true, level: 1 })
+      .waitFor()
     await folder(screen, child)
     await app.open('/_/files?mount=e2e')
     await shareItem(screen, directory)
@@ -214,6 +220,9 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       .count()
     await signInOwner(app, screen)
     await screen.getByRole('link', directory, { exact: true }).tap()
+    await screen
+      .getByRole('heading', directory, { exact: true, level: 1 })
+      .waitFor()
     await screen.getByRole('button', 'Actions for ' + filename).tap()
     const download = await browser.waitForDownload(() =>
       screen.getByRole('button', 'Download', { exact: true }).tap(),
