@@ -33,6 +33,15 @@
   min-width: 0;
 }
 
+@media (min-width: 921px) {
+  .cloud-file-row:has(.entry-links[open]) > :is(.entry-size, .actions) {
+    align-self: start;
+    align-content: center;
+    align-items: center;
+    min-height: 48px;
+  }
+}
+
 .cloud-row .cloud-path {
   overflow: hidden;
   text-overflow: ellipsis;

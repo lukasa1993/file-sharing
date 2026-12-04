@@ -1749,6 +1749,14 @@ input[aria-invalid='true'],
 .library-results .file-row {
   min-height: 63px;
 }
+.file-table:not([data-display='grid'])
+  [data-file-rows]
+  .file-row:has(.entry-links[open])
+  > :is(.row-select, .entry-size, time, [data-row-menu]) {
+  align-self: start;
+  align-content: center;
+  min-height: 48px;
+}
 .file-row .entry-name {
   font-weight: 590;
 }
