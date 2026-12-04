@@ -81,7 +81,9 @@ export async function renderLogin({
           <div class="auth-help">
             {icon('share', 16)}
             <p>
-              Have a share link? Open it directly to access the shared files.
+              {next && !next.startsWith('/_/') && next !== '/'
+                ? 'Sign in to return to the shared link you opened.'
+                : 'Have a share link? Open it directly to access the shared files.'}
             </p>
           </div>
           <script type="module" src="/assets/hydrate-login.js"></script>

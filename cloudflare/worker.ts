@@ -18,6 +18,7 @@ import {
   renderUploadRequest,
 } from './ui.tsx'
 import type { OwnerShare } from '../shared/shares.ts'
+import { renderError } from '../app/ui/base'
 import { renderLogin } from '../app/ui/login.tsx'
 import { workspaceStylesheetName } from '../app/ui/stylesheet.ts'
 import { cloudApi, type CloudApiServices } from './api.ts'
@@ -222,6 +223,7 @@ function protectedResponse(response: Response, storageOrigin: string) {
       "default-src 'none'",
       "script-src 'self'",
       "style-src 'self'",
+      "font-src 'self'",
       "img-src 'self'",
       "connect-src 'self' " + storageOrigin,
       "form-action 'self' " + storageOrigin,
@@ -238,6 +240,9 @@ const assets = new Set([
   'lshare-folio.webp',
   'lshare-mark.png',
   'files.css',
+  'geist-latin.woff2',
+  'geist-license.txt',
+  'library-ui.js',
   workspaceStylesheetName,
   'hydrate-login.js',
   'login-client.js',
@@ -518,7 +523,17 @@ export function createCloudWorker(fixtureStorageOrigin?: string) {
           storageOrigin,
         )
       } catch (error) {
-        const response = protectedResponse(errorResponse(error), storageOrigin)
+        let failure = errorResponse(error)
+        if (
+          request.method === 'GET' &&
+          request.headers.get('Accept')?.includes('text/html') &&
+          !url.pathname.startsWith('/api/') &&
+          !url.pathname.startsWith('/assets/')
+        ) {
+          const { error: message } = await failure.json<{ error: string }>()
+          failure = await renderError({ status: failure.status, message })
+        }
+        const response = protectedResponse(failure, storageOrigin)
         response.headers.set('Cache-Control', 'no-store')
         return response
       }

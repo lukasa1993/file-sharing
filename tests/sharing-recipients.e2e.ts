@@ -235,11 +235,13 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       screen.getByRole('article').filter({
         has: screen.getByRole('checkbox', 'Select /' + name, { exact: true }),
       })
+    await record(original).getByText('Manage', { exact: true }).tap()
     await record(original).getByRole('button', 'Edit').tap()
     await saveLink(screen, alias, 'public', { edit: true })
     const previous = await request.get('/' + original)
     const delivered = await request.get('/' + alias + '?download=1')
     await delivered.text()
+    await record(alias).getByText('Manage', { exact: true }).tap()
     await record(alias).getByRole('button', 'History').tap()
     const history = await screen
       .getByRole('dialog', 'Link history')
@@ -252,6 +254,7 @@ describe('sharing with recipients', { session: 'owner' }, () => {
     await record(alias).getByRole('button', 'Enable').waitFor()
     const disabled = await request.get('/' + alias)
     await record(alias).getByRole('button', 'Enable').tap()
+    await record(alias).getByText('Manage', { exact: true }).tap()
     await record(alias).getByRole('button', 'Disable').waitFor()
     const active = await request.get('/' + alias)
     await record(alias).getByRole('button', 'Revoke').tap()
@@ -291,13 +294,11 @@ describe('sharing with recipients', { session: 'owner' }, () => {
     await shareItem(screen, sourceFile)
     await saveLink(screen, alias, 'public', { landing: true })
     await app.open('/_/shares')
-    await screen
-      .getByRole('article')
-      .filter({
-        has: screen.getByRole('checkbox', 'Select /' + alias, { exact: true }),
-      })
-      .getByRole('button', 'Edit')
-      .tap()
+    const record = screen.getByRole('article').filter({
+      has: screen.getByRole('checkbox', 'Select /' + alias, { exact: true }),
+    })
+    await record.getByText('Manage', { exact: true }).tap()
+    await record.getByRole('button', 'Edit').tap()
     await screen.getByLabel('Change or reconfirm shared items').check()
     await screen.getByLabel('Path in storage').fill('/' + replacement)
     await saveLink(screen, alias, 'public', { edit: true })

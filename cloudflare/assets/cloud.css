@@ -82,8 +82,11 @@
   margin-bottom: 12px;
 }
 
-#drop + .cloud-links {
-  margin-top: 32px;
+.cloud-directory {
+  min-width: 0;
+}
+.cloud-directory > .cloud-links {
+  margin-top: 20px;
 }
 
 #more-files {
@@ -159,5 +162,66 @@
 @media (max-width: 420px) {
   [data-cloud-page='request'] .cloud-picker {
     width: 100%;
+  }
+}
+
+[data-cloud-page='home'] .library-layout {
+  margin-top: 0;
+}
+[data-cloud-page='home'] #drop,
+[data-cloud-page='shares'] .cloud-links,
+[data-cloud-page='home'] .cloud-links {
+  min-width: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 15px;
+  background: var(--panel);
+  padding: 7px 16px;
+}
+[data-cloud-page='home'] .cloud-links h2 {
+  padding: 12px 0 6px;
+}
+.cloud-rows.file-table {
+  border-top: 0;
+}
+.cloud-file-row:last-child,
+.cloud-links .cloud-row:last-child {
+  border-bottom: 0;
+}
+.cloud-links .link-search {
+  padding-inline: 0;
+  border-bottom: 1px solid var(--stroke);
+}
+.cloud-row .actions button,
+.cloud-row .actions .button {
+  border: 0;
+  background: var(--canvas);
+  color: var(--secondary);
+}
+.cloud-row .actions button:hover,
+.cloud-row .actions .button:hover {
+  background: var(--active);
+  color: var(--ink);
+}
+[data-cloud-page='home'] .empty,
+.cloud-links .empty {
+  border: 0;
+}
+[data-cloud-page='admin'],
+[data-cloud-page='account'] {
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 15px;
+  max-width: 640px;
+  padding: 24px;
+}
+[data-cloud-page='admin'] p,
+[data-cloud-page='account'] button {
+  margin-top: 12px;
+}
+@media (max-width: 720px) {
+  [data-cloud-page='home'] #drop,
+  [data-cloud-page='shares'] .cloud-links,
+  [data-cloud-page='home'] .cloud-links {
+    padding-inline: 10px;
   }
 }

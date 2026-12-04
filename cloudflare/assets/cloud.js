@@ -1,3 +1,4 @@
+import './library-ui.js'
 import { uploadFile } from './transfer-client.js'
 
 const id = (name) => document.getElementById(name)
@@ -41,7 +42,10 @@ async function api(path, method = 'GET', values, signal) {
   if (result.status === 204) return null
   const data = await result.json()
   if (!result.ok)
-    throw new Error(data.error || 'The request failed. Please try again.')
+    throw Object.assign(
+      new Error(data.error || 'The request failed. Please try again.'),
+      { status: result.status },
+    )
   return data
 }
 
@@ -96,13 +100,6 @@ function withButton(node, action, fail = feedback) {
 }
 
 function wireWorkspace() {
-  const navigation = document.querySelector('[data-navigation]')
-  const app = document.querySelector('.app')
-  navigation?.addEventListener('click', () => {
-    const open = app.dataset.navigation !== 'open'
-    app.dataset.navigation = open ? 'open' : ''
-    navigation.setAttribute('aria-expanded', String(open))
-  })
   document
     .querySelector('[data-open="transfers"]')
     ?.addEventListener('click', () => {
@@ -491,6 +488,14 @@ void initialize()
   })
   .catch((error) => {
     document.title = 'Unable to open · lshare'
-    feedback(error)
-    id('retry-open').hidden = false
+    if (page === 'share' && [404, 410].includes(error.status)) {
+      id('recipient').hidden = false
+      id('recipient-title').textContent = 'Link unavailable'
+      id('recipient-description').textContent =
+        'Ask the person who sent you this link for a new one.'
+      id('recipient-description').setAttribute('role', 'alert')
+    } else {
+      feedback(error)
+      id('retry-open').hidden = false
+    }
   })

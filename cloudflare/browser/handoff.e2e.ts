@@ -127,7 +127,7 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     const path = await createLink(screen, 'file')
     await app.open('/_/files')
     await entry.getByText('1 shared link', { exact: true }).tap()
-    await entry.getByRole('link', path, { exact: true }).tap()
+    await entry.getByRole('link', 'Manage ' + path, { exact: true }).tap()
     const listing = screen.getByRole('region', 'Shared links')
     await expect(listing.getByRole('link', name, { exact: true })).toBeVisible()
     await app.screenshot('cloud-workspace-with-files')

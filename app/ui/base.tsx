@@ -31,6 +31,7 @@ const paths = {
   music:
     'M8 18V6l11-2v12 M8 17c-4-2-7 3-3 4 2 .5 3-1 3-3 M19 15c-4-2-7 3-3 4 2 .5 3-1 3-3',
   film: 'M3 5h18v14H3z M3 9h18 M7 5l3 4 M14 5l3 4 M10 12l4 2-4 2z',
+  sheet: 'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8v5H8z M8 14.5h8 M11 12v5',
   archive: 'M3 4h18v5H3z M5 9v11h14V9 M9 13h6',
   code: 'm8 7-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16',
   storage: 'M4 6h16l2 12H2z M4 14h16 M16 16h2',
@@ -144,6 +145,7 @@ export function fileGlyph(name: string, directory = false): Glyph {
   if (ext && ['zip', 'gz', 'tar', '7z'].includes(ext)) return 'archive'
   if (ext && ['ts', 'js', 'json', 'html', 'css', 'sh', 'py'].includes(ext))
     return 'code'
+  if (ext && ['csv', 'xlsx', 'xls', 'ods'].includes(ext)) return 'sheet'
   return 'file'
 }
 export function csrfField(value: string) {
@@ -242,7 +244,7 @@ export function appShell(
   const root = shell.brand || defaultBrand
   const cloud = shell.profile === 'cloudflare'
   return (
-    <div class="app" data-account={shell.user.id}>
+    <div class="app" data-section={current} data-account={shell.user.id}>
       <a class="skip" href="#workspace">
         Skip to workspace
       </a>
@@ -251,6 +253,14 @@ export function appShell(
           {brandmark()}
           <span>{root}</span>
         </a>
+        <button
+          class="drawer-close icon-btn"
+          type="button"
+          data-close-navigation
+          aria-label="Close menu"
+        >
+          {icon('close')}
+        </button>
         <nav aria-label="Workspace">
           <span class="section-title">Workspace</span>
           {sections
@@ -333,8 +343,15 @@ export function appShell(
           </a>
         </div>
       </aside>
+      <button
+        class="drawer-shade"
+        type="button"
+        tabindex={-1}
+        aria-label="Dismiss menu"
+        data-close-navigation
+      ></button>
       <div class="work">
-        <header class={cloud ? 'topbar topbar-compact' : 'topbar'}>
+        <header class="topbar">
           <button
             type="button"
             class="nav-toggle"
@@ -350,7 +367,7 @@ export function appShell(
               {brandmark()}
               {cloud ? root : null}
             </span>
-            {crumb || (!cloud ? <span>{heading}</span> : null)}
+            {crumb || <span>{heading}</span>}
           </div>
           {!cloud ? (
             <div class="bar-end">
@@ -428,6 +445,91 @@ export function appShell(
     </div>
   )
 }
+export function libraryCover(title: string, glyph: Glyph) {
+  return (
+    <div class="library-cover">
+      <h2>
+        {icon(glyph, 18)}
+        {title}
+      </h2>
+    </div>
+  )
+}
+export function fileLinkList(
+  name: string,
+  links: { path: string; manage: string; audience: string; status: string }[],
+) {
+  if (!links.length) return null
+  return (
+    <details class="entry-links">
+      <summary
+        aria-label={'Shared links for ' + name + ' (' + links.length + ')'}
+      >
+        {icon('share', 14)}
+        {links.length} shared {links.length === 1 ? 'link' : 'links'}
+        {icon('down', 12)}
+      </summary>
+      <ul>
+        {links.map((link) => (
+          <li>
+            {link.status === 'Active' ? (
+              <a
+                href={link.path}
+                target="_blank"
+                rel="noopener"
+                title="Open recipient link"
+              >
+                {link.path}
+              </a>
+            ) : (
+              <strong class="inactive-path">{link.path}</strong>
+            )}
+            <span class="link-audience">
+              {link.audience} · {link.status}
+            </span>
+            <div class="entry-link-tools">
+              {link.status === 'Active' ? (
+                <button
+                  type="button"
+                  class="entry-copy"
+                  data-copy-path={link.path}
+                  aria-label={'Copy ' + link.path}
+                >
+                  {icon('copy', 14)}
+                  <span>Copy</span>
+                </button>
+              ) : null}
+              <a href={link.manage} aria-label={'Manage ' + link.path}>
+                Manage
+              </a>
+            </div>
+            <small data-copy-feedback role="status"></small>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+export function linkSearch() {
+  return (
+    <div class="link-search">
+      <label>
+        {icon('search', 18)}
+        <input
+          type="search"
+          data-link-search
+          aria-label="Search shared links"
+          placeholder="Find a file or link…"
+        />
+      </label>
+      <select data-link-filter aria-label="Link status">
+        <option value="all">All statuses</option>
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+      </select>
+    </div>
+  )
+}
 export function dialog(id: string, label: string, content: RemixNode) {
   return (
     <dialog id={id} aria-labelledby={id + '-title'}>
@@ -463,6 +565,11 @@ export function entryBadge(name: string, directory = false, large = false) {
     <span
       aria-hidden="true"
       class={'entry-icon ' + glyph + (large ? ' large' : '')}
+      data-extension={
+        !directory
+          ? /\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1]?.toUpperCase()
+          : undefined
+      }
     >
       {icon(glyph, large ? 30 : 20)}
     </span>
@@ -501,5 +608,42 @@ export function authLayout(body: RemixNode) {
       </section>
       <aside class="auth-art" aria-hidden="true" />
     </div>
+  )
+}
+
+export async function renderError({
+  status,
+  message,
+  brand = defaultBrand,
+}: {
+  status: number
+  message: string
+  brand?: string
+}) {
+  return documentPage(
+    'Request unavailable',
+    signedOut(
+      brand,
+      <section class="share-card">
+        <span class="share-marker">
+          {icon('info')}
+          {status}
+        </span>
+        <h1>{status === 404 ? 'Link unavailable' : 'Request unavailable'}</h1>
+        <p>
+          {status === 404 && message.toLowerCase().includes('share')
+            ? 'Ask the person who sent you this link for a new one.'
+            : message}
+        </p>
+        <a href="/" class="button">
+          Return to start
+        </a>
+      </section>,
+    ),
+    '',
+    status,
+    brand,
+    'system',
+    { script: null },
   )
 }

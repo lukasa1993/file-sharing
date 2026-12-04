@@ -203,33 +203,4 @@ export async function renderPublicShare(p: PublicSharePage) {
     brand,
   )
 }
-export async function renderError({
-  status,
-  message,
-  brand = defaultBrand,
-}: {
-  status: number
-  message: string
-  brand?: string
-}) {
-  return documentPage(
-    'Request unavailable',
-    signedOut(
-      brand,
-      <section class="share-card">
-        <span class="share-marker">
-          {icon('info')}
-          {status}
-        </span>
-        <h1>{status === 404 ? 'Link unavailable' : 'Request unavailable'}</h1>
-        <p>{message}</p>
-        <a href="/" class="button">
-          Return to start
-        </a>
-      </section>,
-    ),
-    '',
-    status,
-    brand,
-  )
-}
+export { renderError } from './base'

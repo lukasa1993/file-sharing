@@ -12,7 +12,10 @@ import {
   empty,
   entryBadge,
   entryLabel,
+  fileLinkList,
   icon,
+  libraryCover,
+  linkSearch,
   refUrl,
   sizeLabel,
   type Shell,
@@ -26,32 +29,14 @@ const accessLabel = {
   password: 'Password protected',
 }
 function entryLinks(name: string, links: EntryShare[] | undefined) {
-  if (!links?.length) return null
-  return (
-    <details class="entry-links">
-      <summary
-        aria-label={'Shared links for ' + name + ' (' + links.length + ')'}
-      >
-        {icon('share', 14)}
-        {links.length} shared {links.length === 1 ? 'link' : 'links'}
-        {icon('down', 12)}
-      </summary>
-      <ul>
-        {links.map((link) => (
-          <li>
-            <a
-              href={'/_/shares#share-' + link.id}
-              title={'Manage /' + link.alias}
-            >
-              /{link.alias}
-            </a>
-            <span>
-              {accessLabel[link.access]} · {link.status}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </details>
+  return fileLinkList(
+    name,
+    (links ?? []).map((link) => ({
+      path: '/' + link.alias,
+      manage: '/_/shares#share-' + link.id,
+      audience: accessLabel[link.access],
+      status: link.status,
+    })),
   )
 }
 type ShareOwner = { id: string; username: string }
@@ -396,8 +381,10 @@ export async function renderFiles(page: FilesPage) {
   const canUpload = can('upload') && !mount?.readOnly
   const tools = (
     <>
-      {can('create') && !mount?.readOnly ? (
-        <button data-action="createDir">{icon('plus')}New folder</button>
+      {can('share') && canUpload ? (
+        <button type="button" data-action="request">
+          {icon('share')}Request files
+        </button>
       ) : null}
       {canUpload ? (
         <button class="primary" data-upload-button>
@@ -436,12 +423,6 @@ export async function renderFiles(page: FilesPage) {
             </span>
           </>
         )}
-        {page.space ? (
-          <>
-            <span class="separator">/</span>
-            <span>{sizeLabel(page.space.free)} free</span>
-          </>
-        ) : null}
       </div>
       {entryLinks(page.ref.segments.at(-1) || label, page.folderLinks)}
       {page.error ? (
@@ -450,250 +431,288 @@ export async function renderFiles(page: FilesPage) {
         </div>
       ) : (
         <>
-          <div class="file-controls">
-            <form method="get" action="/_/files" class="search-form">
-              <input type="hidden" name="mount" value={page.ref.mountId} />
-              <input
-                type="hidden"
-                name="path"
-                value={page.ref.segments.join('/')}
-              />
-              <label class="search-input">
-                {icon('search', 17)}
-                <input
-                  type="search"
-                  name="q"
-                  value={page.query || ''}
-                  placeholder="Search files"
-                  aria-label="Search files"
-                />
-              </label>
-              <select name="scope" aria-label="Search scope">
-                <option value="folder" selected={page.scope !== 'tree'}>
-                  This folder
-                </option>
-                <option value="tree" selected={page.scope === 'tree'}>
-                  Subfolders
-                </option>
-              </select>
-              <button class="icon-btn" aria-label="Run search">
-                {icon('arrow', 16)}
-              </button>
-            </form>
-            <div class="view-tools">
-              <button
-                type="button"
-                class="icon-btn"
-                data-refresh
-                title="Refresh files"
-                aria-label="Refresh files"
-              >
-                {icon('refresh', 16)}
-              </button>
-              <div class="switcher">
-                <button
-                  type="button"
-                  data-view="list"
-                  class="icon-btn"
-                  aria-pressed={page.view !== 'grid'}
-                  aria-label="List view"
-                >
-                  {icon('list', 17)}
-                </button>
-                <button
-                  type="button"
-                  data-view="grid"
-                  class="icon-btn"
-                  aria-pressed={page.view === 'grid'}
-                  aria-label="Grid view"
-                >
-                  {icon('grid', 16)}
-                </button>
-              </div>
-            </div>
-          </div>
-          <section
-            class="folder-uploads"
-            aria-label="Uploads to this folder"
-            data-folder-uploads
-            hidden
-          >
-            <h2>Uploads to this folder</h2>
-            <p class="upload-summary" role="status" data-upload-status></p>
-            <div data-transfer-list></div>
-          </section>
-          <div class="selection-tools" data-selection-tools hidden>
-            <strong data-selection-count></strong>
-            {action('share', 'Share', 'share')}
-            {action('bulkRename', 'Rename items', 'file')}
-            {archiveActions()}
-            {action('copy', 'Copy to', 'copy')}
-            {action('move', 'Move to', 'folder')}
-            {action('trash', 'Trash', 'trash')}
-            <button type="button" data-clear-selection>
-              Clear
-            </button>
-          </div>
-          <div class="file-table" data-list data-display={page.view}>
-            {page.entries.length ? (
-              <div class="file-head">
-                <label>
+          <div class="library-layout">
+            <div class="library-results">
+              <div class="file-controls">
+                <form method="get" action="/_/files" class="search-form">
+                  <input type="hidden" name="mount" value={page.ref.mountId} />
                   <input
-                    type="checkbox"
-                    aria-label="Select all visible files"
-                    id="select-all"
+                    type="hidden"
+                    name="path"
+                    value={page.ref.segments.join('/')}
                   />
-                </label>
-                {(
-                  [
-                    ['name', 'Name'],
-                    ['size', 'Size'],
-                    ['mtime', 'Modified'],
-                  ] as const
-                ).map(([field, text]) => (
+                  <label class="search-input">
+                    {icon('search', 17)}
+                    <input
+                      type="search"
+                      name="q"
+                      value={page.query || ''}
+                      placeholder="Search files"
+                      aria-label="Search files"
+                    />
+                  </label>
+                  <select name="scope" aria-label="Search scope">
+                    <option value="folder" selected={page.scope !== 'tree'}>
+                      This folder
+                    </option>
+                    <option value="tree" selected={page.scope === 'tree'}>
+                      Subfolders
+                    </option>
+                  </select>
+                  <button class="icon-btn" aria-label="Run search">
+                    {icon('arrow', 16)}
+                  </button>
+                </form>
+                <div class="view-tools">
+                  {' '}
+                  {can('create') && !mount?.readOnly ? (
+                    <button data-action="createDir">
+                      {icon('plus')}New folder
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    data-sort={field}
-                    aria-pressed={sortField === field}
-                    aria-label={
-                      sortField === field
-                        ? text +
-                          (descending
-                            ? ', sorted descending'
-                            : ', sorted ascending')
-                        : text
-                    }
+                    class="icon-btn"
+                    data-refresh
+                    title="Refresh files"
+                    aria-label="Refresh files"
                   >
-                    {text}
-                    {sortField === field ? (
-                      <span class={descending ? 'sort-desc' : 'sort-asc'}>
-                        {icon('down', 12)}
-                      </span>
-                    ) : null}
+                    {icon('refresh', 16)}
                   </button>
-                ))}
-                <span></span>
-              </div>
-            ) : null}
-            <div class="file-rows" data-file-rows>
-              {page.entries.map((entry) => {
-                const href = refUrl(
-                  entry.kind === 'directory' ? '/_/files' : '/_/preview',
-                  entry.ref,
-                )
-                return (
-                  <div
-                    class="file-row"
-                    id={'entry-' + fileId(entry.ref)}
-                    tabindex={-1}
-                    data-entry={JSON.stringify({
-                      ref: entry.ref,
-                      name: entry.name,
-                      kind: entry.kind,
-                      size: entry.size,
-                      modifiedAt: entry.modifiedAt,
-                      permissions: entry.permissions,
-                    })}
-                    draggable="true"
-                  >
-                    <label class="row-select">
-                      <input
-                        type="checkbox"
-                        aria-label={'Select ' + entry.name}
-                        data-select
-                      />
-                    </label>
-                    <div class="entry-identity">
-                      <a
-                        class="entry-name"
-                        href={href}
-                        data-directory={
-                          entry.kind === 'directory' ? 'true' : undefined
-                        }
-                        data-preview={
-                          entry.kind === 'file' ? 'true' : undefined
-                        }
-                      >
-                        {entryLabel(entry.name, entry.kind === 'directory')}
-                      </a>
-                      {entryLinks(entry.name, entry.links)}
-                    </div>
-                    <span class="entry-size">
-                      {entry.kind === 'directory' ? '—' : sizeLabel(entry.size)}
-                    </span>
-                    <time datetime={entry.modifiedAt}>
-                      {dateLabel(entry.modifiedAt)}
-                    </time>
+                  <div class="switcher">
                     <button
                       type="button"
+                      data-view="list"
                       class="icon-btn"
-                      data-row-menu
-                      aria-label={'Actions for ' + entry.name}
-                      aria-haspopup="dialog"
+                      aria-pressed={page.view !== 'grid'}
+                      aria-label="List view"
                     >
-                      {icon('dots')}
+                      {icon('list', 17)}
+                    </button>
+                    <button
+                      type="button"
+                      data-view="grid"
+                      class="icon-btn"
+                      aria-pressed={page.view === 'grid'}
+                      aria-label="Grid view"
+                    >
+                      {icon('grid', 16)}
                     </button>
                   </div>
-                )
-              })}
+                </div>
+              </div>
+              <section
+                class="folder-uploads"
+                aria-label="Uploads to this folder"
+                data-folder-uploads
+                hidden
+              >
+                <h2>Uploads to this folder</h2>
+                <p class="upload-summary" role="status" data-upload-status></p>
+                <div data-transfer-list></div>
+              </section>
+              <div class="selection-tools" data-selection-tools hidden>
+                <strong data-selection-count></strong>
+                {action('share', 'Share', 'share')}
+                {action('bulkRename', 'Rename items', 'file')}
+                {archiveActions()}
+                {action('copy', 'Copy to', 'copy')}
+                {action('move', 'Move to', 'folder')}
+                {action('trash', 'Trash', 'trash')}
+                <button type="button" data-clear-selection>
+                  Clear
+                </button>
+              </div>
+              <div class="file-table" data-list data-display={page.view}>
+                {page.entries.length ? (
+                  <div class="file-head">
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible files"
+                        id="select-all"
+                      />
+                    </label>
+                    {(
+                      [
+                        ['name', 'Name'],
+                        ['size', 'Size'],
+                        ['mtime', 'Modified'],
+                      ] as const
+                    ).map(([field, text]) => (
+                      <button
+                        type="button"
+                        data-sort={field}
+                        aria-pressed={sortField === field}
+                        aria-label={
+                          sortField === field
+                            ? text +
+                              (descending
+                                ? ', sorted descending'
+                                : ', sorted ascending')
+                            : text
+                        }
+                      >
+                        {text}
+                        {sortField === field ? (
+                          <span class={descending ? 'sort-desc' : 'sort-asc'}>
+                            {icon('down', 12)}
+                          </span>
+                        ) : null}
+                      </button>
+                    ))}
+                    <span></span>
+                  </div>
+                ) : null}
+                <div class="file-rows" data-file-rows>
+                  {page.entries.map((entry) => {
+                    const href = refUrl(
+                      entry.kind === 'directory' ? '/_/files' : '/_/preview',
+                      entry.ref,
+                    )
+                    return (
+                      <div
+                        class="file-row"
+                        id={'entry-' + fileId(entry.ref)}
+                        tabindex={-1}
+                        data-entry={JSON.stringify({
+                          ref: entry.ref,
+                          name: entry.name,
+                          kind: entry.kind,
+                          size: entry.size,
+                          modifiedAt: entry.modifiedAt,
+                          permissions: entry.permissions,
+                        })}
+                        draggable="true"
+                      >
+                        <label class="row-select">
+                          <input
+                            type="checkbox"
+                            aria-label={'Select ' + entry.name}
+                            data-select
+                          />
+                        </label>
+                        <div class="entry-identity">
+                          <a
+                            class="entry-name"
+                            href={href}
+                            data-directory={
+                              entry.kind === 'directory' ? 'true' : undefined
+                            }
+                            data-preview={
+                              entry.kind === 'file' ? 'true' : undefined
+                            }
+                          >
+                            {entryLabel(entry.name, entry.kind === 'directory')}
+                          </a>
+                          {entryLinks(entry.name, entry.links)}
+                        </div>
+                        <span class="entry-size">
+                          {entry.kind === 'directory'
+                            ? '—'
+                            : sizeLabel(entry.size)}
+                        </span>
+                        <time datetime={entry.modifiedAt}>
+                          {dateLabel(entry.modifiedAt)}
+                        </time>
+                        <button
+                          type="button"
+                          class="icon-btn"
+                          data-row-menu
+                          aria-label={'Actions for ' + entry.name}
+                          aria-haspopup="dialog"
+                        >
+                          {icon('dots')}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+                {page.entries.length === 0
+                  ? empty(
+                      page.query ? 'No matching files' : 'This folder is empty',
+                      page.query
+                        ? 'Try another filename or search the subfolders.'
+                        : can('upload') && !mount?.readOnly
+                          ? 'Upload files or create a folder to get started.'
+                          : 'Files added to this folder will appear here.',
+                      page.query ? 'search' : 'folder',
+                    )
+                  : null}
+              </div>
+              {pagination && pagination.pages > 1 ? (
+                <nav class="paging" aria-label="File pages">
+                  {[-1, 1].map((step) => {
+                    const p = pagination.page + step
+                    const url = new URL(
+                      refUrl('/_/files', page.ref),
+                      'http://local',
+                    )
+                    url.searchParams.set('page', String(p))
+                    if (page.query) url.searchParams.set('q', page.query)
+                    if (page.scope) url.searchParams.set('scope', page.scope)
+                    return p >= 1 && p <= pagination.pages ? (
+                      <a href={url.pathname + url.search}>
+                        {step === -1 ? 'Previous' : 'Next'}
+                      </a>
+                    ) : null
+                  })}
+                  <span>
+                    Page {pagination.page} of {pagination.pages}
+                  </span>
+                </nav>
+              ) : null}
             </div>
-            {page.entries.length === 0
-              ? empty(
-                  page.query ? 'No matching files' : 'This folder is empty',
-                  page.query
-                    ? 'Try another filename or search the subfolders.'
-                    : can('upload') && !mount?.readOnly
-                      ? 'Upload files or create a folder to get started.'
-                      : 'Files added to this folder will appear here.',
-                  page.query ? 'search' : 'folder',
-                )
-              : null}
-          </div>
-          {pagination && pagination.pages > 1 ? (
-            <nav class="paging" aria-label="File pages">
-              {[-1, 1].map((step) => {
-                const p = pagination.page + step
-                const url = new URL(
-                  refUrl('/_/files', page.ref),
-                  'http://local',
-                )
-                url.searchParams.set('page', String(p))
-                if (page.query) url.searchParams.set('q', page.query)
-                if (page.scope) url.searchParams.set('scope', page.scope)
-                return p >= 1 && p <= pagination.pages ? (
-                  <a href={url.pathname + url.search}>
-                    {step === -1 ? 'Previous' : 'Next'}
-                  </a>
-                ) : null
-              })}
-              <span>
-                Page {pagination.page} of {pagination.pages}
-              </span>
-            </nav>
-          ) : null}
-          <div class="folder-actions">
-            {can('manage') ? (
-              <a
-                class="text-button"
-                href={refUrl('/_/folder-permissions', page.ref)}
-              >
-                {icon('lock', 15)}Manage folder permissions
-              </a>
-            ) : null}
-            {canUpload ? (
-              <button
-                class="text-button"
-                type="button"
-                data-folder-upload-button
-              >
-                {icon('upload', 15)}Upload folder
-              </button>
-            ) : null}
-            {can('share') && can('upload') && !mount?.readOnly ? (
-              <button class="text-button" type="button" data-action="request">
-                {icon('share', 15)}Request uploads here
-              </button>
-            ) : null}
+            <aside class="library-context" aria-label="Folder details">
+              {libraryCover('Folder details', 'folder')}
+              <div class="context-body">
+                <dl class="context-facts">
+                  <dt>Location</dt>
+                  <dd>
+                    {label}
+                    {page.ref.segments.length
+                      ? ' / ' + page.ref.segments.join(' / ')
+                      : ''}
+                  </dd>
+                  {page.space && page.space.total > 0 ? (
+                    <>
+                      <dt>Storage</dt>
+                      <dd>
+                        {sizeLabel(page.space.free)} free of{' '}
+                        {sizeLabel(page.space.total)}
+                      </dd>
+                    </>
+                  ) : null}
+                </dl>
+                {page.space && page.space.total > 0 ? (
+                  <progress
+                    class="storage-meter"
+                    value={Math.max(0, page.space.total - page.space.free)}
+                    max={page.space.total}
+                    aria-label="Storage used"
+                  />
+                ) : null}
+                <div class="folder-actions">
+                  {can('manage') ? (
+                    <a
+                      class="text-button"
+                      href={refUrl('/_/folder-permissions', page.ref)}
+                    >
+                      {icon('lock', 15)}Manage folder permissions
+                    </a>
+                  ) : null}
+                  {canUpload ? (
+                    <button
+                      class="text-button"
+                      type="button"
+                      data-folder-upload-button
+                    >
+                      {icon('upload', 15)}Upload folder
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </aside>
           </div>
         </>
       )}
@@ -855,7 +874,11 @@ export async function renderShares(
         {page.shares.length} {page.shares.length === 1 ? 'link' : 'links'}
       </p>
       {page.shares.length ? (
-        <div class="share-list">
+        <div class="share-list" data-link-directory>
+          {linkSearch()}
+          <p class="no-link-match" data-no-link-match role="status" hidden>
+            No matching links
+          </p>
           <div class="batch-share-tools" hidden>
             <span data-share-total></span>
             <button data-share-batch="disable">Disable selected</button>
@@ -868,6 +891,7 @@ export async function renderShares(
           {page.shares.map((s) => (
             <article
               class="share-record"
+              data-link-state={s.status === 'Active' ? 'active' : 'inactive'}
               id={'share-' + s.id}
               tabindex={-1}
               data-share-record={JSON.stringify({
@@ -934,22 +958,43 @@ export async function renderShares(
                     : ''}
                 </small>
               </div>
-              <button class="share-copy" type="button" data-copy-share>
-                {icon('copy', 15)}Copy link
-              </button>
-              <div class="share-actions">
-                <button type="button" data-share-history>
-                  History
-                </button>
-                <button type="button" data-edit-share>
-                  Edit
-                </button>
-                <button type="button" data-toggle-share>
-                  {s.enabled ? 'Disable' : 'Enable'}
-                </button>
-                <button class="danger-text" type="button" data-revoke-share>
-                  Revoke
-                </button>
+              <div class="share-commands">
+                {s.enabled ? (
+                  <button
+                    class="share-copy"
+                    type="button"
+                    disabled={s.status !== 'Active'}
+                    data-copy-share
+                  >
+                    {icon('copy', 15)}Copy link
+                  </button>
+                ) : (
+                  <button type="button" data-toggle-share>
+                    {icon('share', 15)}Enable
+                  </button>
+                )}
+                <details class="share-management">
+                  <summary aria-label={'Manage /' + s.alias}>
+                    {icon('dots', 18)}
+                    <span>Manage</span>
+                  </summary>
+                  <div class="share-actions">
+                    <button type="button" data-edit-share>
+                      {icon('settings', 15)}Edit
+                    </button>
+                    <button type="button" data-share-history>
+                      {icon('clock', 15)}History
+                    </button>
+                    {s.enabled ? (
+                      <button type="button" data-toggle-share>
+                        {icon('lock', 15)}Disable
+                      </button>
+                    ) : null}
+                    <button class="danger-text" type="button" data-revoke-share>
+                      {icon('trash', 15)}Revoke
+                    </button>
+                  </div>
+                </details>
               </div>
             </article>
           ))}

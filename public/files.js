@@ -1,3 +1,4 @@
+import './library-ui.js'
 import {
   $,
   all,
@@ -226,18 +227,6 @@ document.addEventListener('click', (e) => {
     )
       dialog.close()
   }
-  const toggle = target.closest('button[data-navigation]')
-  if (toggle) {
-    const app = $('.app'),
-      open = app.dataset.navigation !== 'open'
-    app.dataset.navigation = open ? 'open' : ''
-    toggle.setAttribute('aria-expanded', String(open))
-    return
-  }
-  if ($('.app[data-navigation=open]') && !target.closest('.rail')) {
-    delete $('.app').dataset.navigation
-    toggleNavigation(false)
-  }
   const b = target.closest('button')
   if (b?.hasAttribute('data-folders')) {
     guard(toggleFolders(b))
@@ -339,10 +328,6 @@ document.addEventListener('click', (e) => {
     }
   }
 })
-function toggleNavigation(open) {
-  const b = $('button[data-navigation]')
-  if (b) b.setAttribute('aria-expanded', String(open))
-}
 document.addEventListener('contextmenu', (e) => {
   const row = e.target.closest('.file-row')
   if (row) {
@@ -371,14 +356,7 @@ window.addEventListener('popstate', () => {
   if ($('.app')) guard(navigate(location.href, { pop: true }))
 })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    const app = $('.app')
-    if (app) {
-      delete app.dataset.navigation
-      toggleNavigation(false)
-    }
-    return
-  }
+  if (e.key === 'Escape' || e.target.closest('.rail')) return
   if (
     e.target.closest('input,textarea,select,dialog,[contenteditable=true]') ||
     !manager()

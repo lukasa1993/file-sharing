@@ -51,6 +51,27 @@ describe('browser transfers', { session: 'owner' }, () => {
     expect(saved.bytes.equals(original.buffer)).toBe(true)
   })
 
+  test('resolves a visible duplicate in the upload row and preserves both files', async ({
+    screen,
+    browser,
+  }) => {
+    const original = filePayload('brief.txt', 'Original')
+    await uploadFiles(screen, [original])
+    await screen.getByRole('button', 'Upload files').setInputFiles({
+      ...original,
+      buffer: Buffer.from('Revised'),
+    })
+    await screen.getByRole('button', 'Keep both', { exact: true }).tap()
+    const renamed = original.name.replace(/\.txt$/, ' (2).txt')
+    await screen.getByRole('link', renamed, { exact: true }).waitFor()
+    expect(
+      (await downloadFile(screen, browser, original.name)).bytes.toString(),
+    ).toBe('Original')
+    expect(
+      (await downloadFile(screen, browser, renamed)).bytes.toString(),
+    ).toBe('Revised')
+  })
+
   test('skipping a conflicting upload keeps the existing file and labels the transfer skipped', async ({
     screen,
     browser,

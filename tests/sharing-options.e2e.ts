@@ -29,13 +29,11 @@ async function save(screen: Screen, button: string) {
 }
 async function edit(app: TestFixtures['app'], screen: Screen, path: string) {
   await app.open('/_/shares')
-  await screen
-    .getByRole('article')
-    .filter({
-      has: screen.getByRole('checkbox', 'Select ' + path, { exact: true }),
-    })
-    .getByRole('button', 'Edit')
-    .tap()
+  const record = screen.getByRole('article').filter({
+    has: screen.getByRole('checkbox', 'Select ' + path, { exact: true }),
+  })
+  await record.getByText('Manage', { exact: true }).tap()
+  await record.getByRole('button', 'Edit').tap()
   await options(screen)
 }
 
@@ -67,15 +65,22 @@ describe('owner share options', { session: 'owner' }, () => {
     ).toBeVisible()
     await details.getByRole('button', 'Close File details').tap()
     await disclosure.tap()
-    await screen.getByRole('link', '/' + alias, { exact: true }).tap()
+    await expect(
+      screen.getByRole('button', 'Copy /' + alias, { exact: true }),
+    ).toBeVisible()
+    await screen.getByRole('link', 'Manage /' + alias, { exact: true }).tap()
     const record = screen.getByRole('article').filter({
       has: screen.getByRole('checkbox', 'Select /' + alias, { exact: true }),
     })
+    await screen.getByLabel('Search shared links').fill('no-match-' + alias)
+    await expect(screen.getByText('No matching links')).toBeVisible()
+    await screen.getByLabel('Search shared links').fill(alias)
     await expect(record).toContainText('Direct download')
     await expect(record).toContainText('Signed-in users')
     await record.getByRole('link', new RegExp(file.name)).tap()
     await disclosure.tap()
-    await screen.getByRole('link', '/' + alias, { exact: true }).tap()
+    await screen.getByRole('link', 'Manage /' + alias, { exact: true }).tap()
+    await record.getByText('Manage', { exact: true }).tap()
     await record.getByRole('button', 'Revoke', { exact: true }).tap()
     await screen.getByRole('button', 'Confirm', { exact: true }).tap()
     await expect(record).toHaveCount(0)

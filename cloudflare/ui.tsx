@@ -7,7 +7,10 @@ import {
   documentPage,
   empty,
   entryLabel,
+  fileLinkList,
   icon,
+  libraryCover,
+  linkSearch,
   signedOut,
   sizeLabel,
 } from '../app/ui/base'
@@ -332,29 +335,14 @@ function linkStatus(link: OwnerShare, now: number) {
 }
 
 function fileLinks(name: string, links: OwnerShare[] | undefined, now: number) {
-  if (!links?.length) return null
-  return (
-    <details class="entry-links">
-      <summary
-        aria-label={'Shared links for ' + name + ' (' + links.length + ')'}
-      >
-        {icon('share', 14)}
-        {links.length} shared {links.length === 1 ? 'link' : 'links'}
-        {icon('down', 12)}
-      </summary>
-      <ul>
-        {links.map((link) => (
-          <li>
-            <a href={'#share-' + link.id} title={'Manage ' + link.href}>
-              {link.href}
-            </a>
-            <span>
-              {shareAccess[link.access]} · {linkStatus(link, now)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </details>
+  return fileLinkList(
+    name,
+    (links ?? []).map((link) => ({
+      path: link.href,
+      manage: '#share-' + link.id,
+      audience: shareAccess[link.access],
+      status: linkStatus(link, now),
+    })),
   )
 }
 
@@ -422,9 +410,14 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
       id="shared-links"
       class="cloud-links"
       aria-label="Shared links"
+      data-link-directory
       hidden={!standalone && !library.shares.length}
     >
       {standalone ? null : <h2>Shared links</h2>}
+      {standalone && library.shares.length ? linkSearch() : null}
+      <p class="no-link-match" data-no-link-match role="status" hidden>
+        No matching links
+      </p>
       {library.shares.length ? (
         <ul class="cloud-rows file-table" id="links">
           {library.shares.map((link) => {
@@ -452,6 +445,7 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
                 id={'share-' + link.id}
                 tabindex={-1}
                 data-link={link.id}
+                data-link-state={status === 'Active' ? 'active' : 'inactive'}
                 data-path={link.href}
               >
                 <div class="entry-name">
@@ -638,19 +632,40 @@ export async function renderCloudPage(
         {library ? (
           <div id="cloud-library">
             {kind === 'home' ? (
-              <section id="drop" aria-label="Files">
-                {transferList()}
-                {fileContents(library)}
-                <button
-                  id="more-files"
-                  type="button"
-                  hidden={!library.nextCursor}
-                >
-                  Load more files
-                </button>
-              </section>
-            ) : null}
-            {shareRows(library, kind === 'shares')}
+              <div class="library-layout">
+                <div class="cloud-directory">
+                  <section id="drop" aria-label="Files">
+                    {transferList()}
+                    {fileContents(library)}
+                    <button
+                      id="more-files"
+                      type="button"
+                      hidden={!library.nextCursor}
+                    >
+                      Load more files
+                    </button>
+                  </section>
+                  {shareRows(library, false)}
+                </div>
+                <aside class="library-context" aria-label="Library details">
+                  {libraryCover('Library details', 'folder')}
+                  <div class="context-body">
+                    <dl class="context-facts">
+                      <dt>Owner</dt>
+                      <dd>{user.email}</dd>
+                      <dt>File retention</dt>
+                      <dd>{user.admin ? 'No expiry' : '30 days'}</dd>
+                    </dl>
+                    <a class="context-link" href="/_/shares">
+                      {icon('share', 16)}Manage shared links{' '}
+                      {icon('chevron', 14)}
+                    </a>
+                  </div>
+                </aside>
+              </div>
+            ) : (
+              shareRows(library, true)
+            )}
             {linkDialogs()}
           </div>
         ) : kind === 'admin' ? (

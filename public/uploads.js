@@ -75,6 +75,7 @@ function meta(job) {
     offset,
     conflict,
     chunkBytes,
+    needsNameChoice: job.state === 'Name conflict',
   }
 }
 async function save(job) {
@@ -324,7 +325,9 @@ export async function initUploads(notice) {
               ...job,
               file: null,
               controller: null,
-              state: 'Choose file to resume',
+              state: job.needsNameChoice
+                ? 'Name conflict'
+                : 'Choose file to resume',
               verify: true,
             })
       } catch {
@@ -423,6 +426,8 @@ export function renderTransfers() {
           Math.ceil((job.size - job.offset) / job.rate) +
           's remaining'
       row.append(el('strong', job.relative), el('small', status), progress)
+      if (job.state === 'Name conflict')
+        row.append(el('p', 'A file or folder with this name is already here.'))
       if (job.error) {
         const err = el('p', job.error)
         err.setAttribute('role', 'alert')
@@ -447,7 +452,10 @@ export function renderTransfers() {
           'resume',
           job.file && !job.verify ? 'Retry / resume' : 'Choose file to resume',
         )
-      if (finishedStates.has(job.state)) button('remove', 'Dismiss')
+      if (job.state === 'Name conflict') {
+        button('keep-both', 'Keep both')
+        button('skip', 'Skip')
+      } else if (finishedStates.has(job.state)) button('remove', 'Dismiss')
       else if (job.state !== 'Cancelling') button('cancel', 'Cancel')
       row.append(controls)
       content.append(row)
@@ -483,6 +491,18 @@ async function start(files, target) {
   const scope = loadedScope
   const conflict =
     document.querySelector('[data-upload-conflict]')?.value || 'reject'
+  const existing = new Set()
+  if (ref.mountId && conflict === 'reject') {
+    for (const row of target.querySelectorAll('[data-entry]')) {
+      const entry = JSON.parse(row.dataset.entry)
+      if (
+        entry.ref.mountId === ref.mountId &&
+        entry.ref.segments.length === ref.segments.length + 1 &&
+        ref.segments.every((part, i) => part === entry.ref.segments[i])
+      )
+        existing.add(entry.name)
+    }
+  }
   try {
     for (const item of files) {
       const file = item.file,
@@ -501,10 +521,14 @@ async function start(files, target) {
         location: '',
         createUrl: target.dataset.uploadUrl,
         conflict,
-        state: 'Queued',
+        state:
+          ref.mountId && conflict === 'reject' && existing.has(relative)
+            ? 'Name conflict'
+            : 'Queued',
         controller: null,
         verify: false,
       }
+      existing.add(relative)
       await save(job)
       jobs.set(job.id, job)
     }
@@ -576,6 +600,19 @@ document.addEventListener('click', (e) => {
   const job = jobs.get(target.dataset.uploadTask)
   if (!job || job.scope !== loadedScope) return
   const action = target.dataset.uploadAction
+  if (job.state === 'Name conflict' && ['keep-both', 'skip'].includes(action)) {
+    if (action === 'skip') {
+      job.state = 'Skipped'
+      job.file = null
+      safely(forget(job.id))
+    } else {
+      job.conflict = 'rename'
+      job.state = job.file ? 'Queued' : 'Choose file to resume'
+      safely(save(job).then(pump))
+    }
+    renderTransfers()
+    return
+  }
   if (action === 'pause') {
     job.state = 'Paused'
     job.controller?.abort()

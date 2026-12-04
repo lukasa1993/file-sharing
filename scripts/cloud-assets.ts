@@ -20,6 +20,9 @@ export async function stageCloudAssets(
       ['public/lshare-folio.webp', 'lshare-folio.webp'],
       ['public/transfer-client.js', 'transfer-client.js'],
       ['public/files.css', 'files.css'],
+      ['public/geist-latin.woff2', 'geist-latin.woff2'],
+      ['public/geist-license.txt', 'geist-license.txt'],
+      ['public/library-ui.js', 'library-ui.js'],
       ['public/files.css', workspaceStylesheetName],
     ] as const)
       await copyFile(join(root, source), join(assets, name))
