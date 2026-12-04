@@ -48,11 +48,27 @@ function guard(work) {
     notice(e.message || 'This action could not be completed.', true),
   )
 }
+async function shareFinishedUpload(job) {
+  const uploadId = job.location.split('/').at(-1)
+  const file = await json(
+    '/api/transfers/uploads/' + encodeURIComponent(uploadId) + '/complete',
+    'POST',
+    { parts: [] },
+  )
+  const segments = [
+    ...job.parent,
+    ...job.relative.split('/').slice(0, -1),
+    file.name,
+  ]
+  await activate('share', [
+    { name: file.name, kind: 'file', ref: { mountId: job.mount, segments } },
+  ])
+}
 function init() {
   anchorIndex = -1
   anchorSelection.clear()
   initSelection()
-  guard(initUploads(notice))
+  guard(initUploads(notice, shareFinishedUpload))
   const owner = $('[data-account]')?.dataset.account || ''
   if (owner && owner !== prefOwner) {
     prefOwner = owner
@@ -281,6 +297,14 @@ document.addEventListener('click', (e) => {
     return
   }
   const row = target.closest('.file-row')
+  if (b?.hasAttribute('data-share-entry') && row) {
+    guard(activate('share', [rowEntry(row)]))
+    return
+  }
+  if (b?.hasAttribute('data-request-folder')) {
+    guard(activate('request', []))
+    return
+  }
   if (b?.hasAttribute('data-row-menu') && row) {
     menu(rowEntry(row))
     return
@@ -498,8 +522,8 @@ async function refreshUploadedFolder(folder) {
   const nextPaging = next.querySelector('.paging')
   if (nextPaging) replacement.after(nextPaging)
   current
-    .querySelector('.folder-summary')
-    .replaceWith(next.querySelector('.folder-summary'))
+    .querySelector('.library-title')
+    .replaceWith(next.querySelector('.library-title'))
   applyPrefs()
   syncSelection()
   if (

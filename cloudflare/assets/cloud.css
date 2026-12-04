@@ -234,3 +234,41 @@
     padding-inline: 10px;
   }
 }
+[data-cloud-page='home'] #drop {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.cloud-directory > section {
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  padding: 0 12px 5px;
+}
+.cloud-directory .library-title {
+  padding: 16px 8px 8px;
+}
+.file-more summary {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  min-width: 40px;
+  min-height: 40px;
+  list-style: none;
+  color: var(--secondary);
+}
+.file-more summary::-webkit-details-marker {
+  display: none;
+}
+.file-more[open] > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cloud-file-row .actions {
+  align-items: center;
+}
+.cloud-file-row .actions [data-file-share] {
+  color: var(--accent);
+  background: transparent;
+}

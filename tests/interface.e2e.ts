@@ -68,38 +68,26 @@ describe('interface interactions', () => {
       await browser.setViewport({ width: 390, height: 844 })
       await app.open(storage)
       const menu = screen.getByRole('button', 'Menu', { exact: true })
-      const settings = screen.getByRole('button', 'Display preferences')
       await expect(menu).toBeVisible()
-      await expect(settings).toBeVisible()
-      expect(
-        await browser.evaluate(() => {
-          const header = document
-            .querySelector('.topbar')
-            ?.getBoundingClientRect()
-          const menu = document
-            .querySelector('[data-navigation]')
-            ?.getBoundingClientRect()
-          const settings = document
-            .querySelector('[data-open="preferences"]')
-            ?.getBoundingClientRect()
-          if (!header || !menu || !settings) return false
-          return (
-            menu.top >= header.top &&
-            settings.bottom <= header.bottom &&
-            menu.height >= 44
-          )
-        }),
-      ).toBe(true)
+      await expect(
+        screen
+          .getByRole('navigation', 'Workspace')
+          .getByRole('link', 'Shared links'),
+      ).toBeVisible()
       await app.screenshot('mobile-menu')
       await menu.tap()
-
-      await screen.getByRole('link', 'Shared links', { exact: true }).tap()
+      await screen
+        .getByRole('navigation', 'More options')
+        .getByRole('link', 'Shared links', { exact: true })
+        .tap()
 
       await expect(screen.getByRole('heading', 'Shared links')).toBeVisible()
       await expect(menu).toHaveAttribute('aria-expanded', 'false')
       await expect(
-        screen.getByRole('link', 'Shared links', { exact: true }),
-      ).toBeHidden()
+        screen
+          .getByRole('navigation', 'Workspace')
+          .getByRole('link', 'Shared links'),
+      ).toHaveAttribute('aria-current', 'page')
     },
   )
 
@@ -154,7 +142,7 @@ describe('interface interactions', () => {
     { session: 'owner' },
     async ({ app, browser, screen }) => {
       await app.open(storage)
-      await screen.getByRole('button', 'Display preferences').focus()
+      await screen.getByRole('button', 'Menu').focus()
       await browser.keyboard.press('/')
       const search = screen.getByRole('searchbox', 'Search files')
       await search.pressSequentially('handoff.txt')

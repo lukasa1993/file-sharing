@@ -11,12 +11,15 @@ const unique = (prefix: string) => prefix + '-' + randomUUID().slice(0, 12)
 
 async function publicAccess(screen: Screen) {
   await screen
-    .getByLabel('Access', { exact: true })
+    .getByLabel('Who can use this link?', { exact: true })
     .selectOption({ value: 'public' })
-  await screen.getByRole('checkbox', /I confirm/).check()
+  await expect(
+    screen.getByRole('button', /^(Create|Save) public link$/),
+  ).toBeVisible()
 }
 async function options(screen: Screen) {
-  await screen.getByText('Expiry and limits', { exact: true }).tap()
+  if (!(await screen.getByLabel('Expires at').isVisible()))
+    await screen.getByText('Link settings', { exact: true }).tap()
   await screen.getByLabel('Expires at').waitFor()
 }
 async function save(screen: Screen, button: string) {
@@ -49,7 +52,8 @@ describe('owner share options', { session: 'owner' }, () => {
     await uploadFiles(screen, [file])
     await shareItem(screen, file.name)
     const alias = unique('review')
-    await screen.getByRole('textbox', /^Link address/).fill(alias)
+    await options(screen)
+    await screen.getByRole('textbox', /^Custom link address/).fill(alias)
     await save(screen, 'Create link')
     const disclosure = screen.getByLabel(
       'Shared links for ' + file.name + ' (1)',
@@ -72,21 +76,25 @@ describe('owner share options', { session: 'owner' }, () => {
     const record = screen.getByRole('article').filter({
       has: screen.getByRole('checkbox', 'Select /' + alias, { exact: true }),
     })
+    await screen.getByRole('button', 'File requests', { exact: true }).tap()
+    await expect(record).toBeHidden()
+    await screen.getByRole('button', 'Downloads', { exact: true }).tap()
+    await expect(record).toBeVisible()
     await screen.getByLabel('Search shared links').fill('no-match-' + alias)
     await expect(screen.getByText('No matching links')).toBeVisible()
     await screen.getByLabel('Search shared links').fill(alias)
-    await expect(record).toContainText('Direct download')
+    await expect(record).toContainText('Downloads immediately')
     await expect(record).toContainText('Signed-in users')
     await record.getByRole('link', new RegExp(file.name)).tap()
     await disclosure.tap()
     await screen.getByRole('link', 'Manage /' + alias, { exact: true }).tap()
     await record.getByText('Manage', { exact: true }).tap()
-    await record.getByRole('button', 'Revoke', { exact: true }).tap()
+    await record.getByRole('button', 'Delete link', { exact: true }).tap()
     await screen.getByRole('button', 'Confirm', { exact: true }).tap()
     await expect(record).toHaveCount(0)
     await screen
       .getByRole('navigation', 'Workspace')
-      .getByRole('link', 'All files')
+      .getByRole('link', 'Files', { exact: true })
       .tap()
     await expect(
       screen.getByRole('link', file.name, { exact: true }),
@@ -112,7 +120,7 @@ describe('owner share options', { session: 'owner' }, () => {
     await options(screen)
     await screen.getByLabel('Expires at').fill(future)
     await screen.getByLabel('Download limit', { exact: true }).fill('1')
-    const path = await save(screen, 'Create link')
+    const path = await save(screen, 'Create public link')
     await edit(app, screen, path)
     const expiry = await screen.getByLabel('Expires at').inputValue()
     const limit = await screen
@@ -140,7 +148,7 @@ describe('owner share options', { session: 'owner' }, () => {
     const spent = await request.get(path)
     await screen.getByLabel('Expires at').fill('2020-06-15T12:00')
     await publicAccess(screen)
-    await save(screen, 'Save changes')
+    await save(screen, 'Save public link')
     const expired = await request.get(path)
 
     expect(path).toMatch(/^\/[0-9a-f]{32}$/)
@@ -176,13 +184,14 @@ describe('owner share options', { session: 'owner' }, () => {
     await uploadFiles(screen, [file])
     await shareItem(screen, file.name)
     const alias = unique('release')
-    await screen.getByRole('textbox', /^Link address/).fill(alias)
+    await options(screen)
+    await screen.getByRole('textbox', /^Custom link address/).fill(alias)
     await publicAccess(screen)
     await screen.getByLabel('Open link as').selectOption({ value: 'landing' })
     await options(screen)
     await screen.getByLabel('Download bandwidth (KiB/s)').fill('1.5')
     await screen.getByRole('checkbox', /Share the latest version/).check()
-    const path = await save(screen, 'Create link')
+    const path = await save(screen, 'Create public link')
     await edit(app, screen, path)
     const configuredRate = await screen
       .getByLabel('Download bandwidth (KiB/s)')
@@ -225,7 +234,7 @@ describe('owner share options', { session: 'owner' }, () => {
     await options(screen)
     const kibInMib = String(1 / 1024)
     await screen.getByLabel('Total upload limit (MiB)').fill(kibInMib)
-    const path = await save(screen, 'Create upload link')
+    const path = await save(screen, 'Create public link')
     await edit(app, screen, path)
     const limit = await screen
       .getByLabel('Total upload limit (MiB)')
@@ -240,7 +249,7 @@ describe('owner share options', { session: 'owner' }, () => {
       mimeType: 'text/plain',
       buffer: Buffer.alloc(800, 65),
     })
-    await screen.getByText(/Completed ·/).waitFor()
+    await screen.getByText(/Sent ·/).waitFor()
     await browser.clearCookies()
     await app.open(path)
     await screen.getByRole('button', 'Choose files').setInputFiles({
@@ -286,11 +295,11 @@ describe('owner share options', { session: 'owner' }, () => {
     await app.open('/_/files?mount=e2e')
     await shareItem(screen, 'handoff.txt')
     await publicAccess(screen)
-    const path = await save(screen, 'Create link')
+    const path = await save(screen, 'Create public link')
     await edit(app, screen, path)
     await screen.getByLabel('Link owner').selectOption({ label: member })
     await publicAccess(screen)
-    await save(screen, 'Save changes')
+    await save(screen, 'Save public link')
     await browser.clearCookies()
     await app.open('/login')
     await screen.getByLabel('Username').fill(member)
@@ -298,13 +307,14 @@ describe('owner share options', { session: 'owner' }, () => {
       .getByLabel('Password', { exact: true })
       .fill(secrets.get('memberPassword'))
     await screen.getByRole('button', 'Sign in').tap()
-    await screen.getByRole('navigation', 'Storage').waitFor()
+    await screen.getByRole('navigation', 'Workspace').waitFor()
     await edit(app, screen, path)
     const canTransfer = await screen.getByLabel('Link owner').count()
     const newAlias = unique('member-link')
-    await screen.getByRole('textbox', /^Link address/).fill(newAlias)
+    await options(screen)
+    await screen.getByRole('textbox', /^Custom link address/).fill(newAlias)
     await publicAccess(screen)
-    const renamed = await save(screen, 'Save changes')
+    const renamed = await save(screen, 'Save public link')
 
     expect(canTransfer).toBe(0)
     expect(renamed).toBe('/' + newAlias)

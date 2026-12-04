@@ -14,7 +14,7 @@ import {
   entryLabel,
   fileLinkList,
   icon,
-  libraryCover,
+  sharingDesk,
   linkSearch,
   refUrl,
   sizeLabel,
@@ -28,7 +28,11 @@ const accessLabel = {
   authenticated: 'Signed-in users',
   password: 'Password protected',
 }
-function entryLinks(name: string, links: EntryShare[] | undefined) {
+function entryLinks(
+  name: string,
+  links: EntryShare[] | undefined,
+  folder = false,
+) {
   return fileLinkList(
     name,
     (links ?? []).map((link) => ({
@@ -37,6 +41,7 @@ function entryLinks(name: string, links: EntryShare[] | undefined) {
       audience: accessLabel[link.access],
       status: link.status,
     })),
+    folder,
   )
 }
 type ShareOwner = { id: string; username: string }
@@ -51,81 +56,13 @@ export function shareEditor(
     <form id="share-form" method="post" action="/_/api/v1/shares">
       {csrfField(csrf)}
       <p class="selection-summary" data-share-summary></p>
-      {owners ? (
+      <div>
         <label>
-          Link owner
-          <select name="ownerId">
-            <option value="">Keep current owner</option>
-            {owners.map((owner) => (
-              <option value={owner.id}>{owner.username}</option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      <div data-target-editor hidden>
-        <label class="check-note">
-          <input type="checkbox" name="retarget" />
-          Change or reconfirm shared items
-        </label>
-        <fieldset data-target-fields hidden disabled>
-          <legend>Shared items</legend>
-          <div data-target-list></div>
-          <template data-target-template>
-            <div data-target-row>
-              <label>
-                Storage root
-                <select data-target-mount required>
-                  {mounts.map((mount) => (
-                    <option value={mount.id}>{mount.label}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Path in storage
-                <input
-                  data-target-path
-                  required
-                  placeholder="/folder/file.txt"
-                />
-              </label>
-              <button type="button" data-target-remove>
-                Remove item
-              </button>
-            </div>
-          </template>
-          <button type="button" data-target-add>
-            Add item
-          </button>
-        </fieldset>
-      </div>
-      <label>
-        Link address
-        <span class="input-prefix">
-          <span>/</span>
-          <input
-            name="alias"
-            maxlength={64}
-            pattern="[a-z0-9][a-z0-9_\-]{0,63}"
-            placeholder="Generate a random link"
-            autocapitalize="none"
-            spellcheck={false}
-          />
-        </span>
-      </label>
-      <div class="two-fields">
-        <label>
-          Access
+          Who can use this link?
           <select name="access">
             <option value="authenticated">Signed-in users</option>
             <option value="public">Anyone with the link</option>
             <option value="password">Password protected</option>
-          </select>
-        </label>
-        <label data-mode-field>
-          Open link as
-          <select name="mode">
-            <option value="direct">Direct download</option>
-            <option value="landing">Download page</option>
           </select>
         </label>
       </div>
@@ -138,12 +75,83 @@ export function shareEditor(
           minlength={8}
         />
       </label>
-      <label class="check-note" data-public-warning hidden>
-        <input type="checkbox" name="confirmPublic" />I confirm that anyone who
-        knows or guesses this link can access the share.
-      </label>
+      <p
+        class="audience-note"
+        id="public-link-notice"
+        data-public-warning
+        hidden
+      ></p>
       <details class="options">
-        <summary>Expiry and limits{icon('down', 15)}</summary>
+        <summary>Link settings{icon('down', 15)}</summary>
+        <label>
+          Custom link address
+          <span class="input-prefix">
+            <span>/</span>
+            <input
+              name="alias"
+              maxlength={64}
+              pattern="[a-z0-9][a-z0-9_\-]{0,63}"
+              placeholder="Leave blank to use an automatic address"
+              autocapitalize="none"
+              spellcheck={false}
+            />
+          </span>
+        </label>
+        <label data-mode-field>
+          Open link as
+          <select name="mode">
+            <option value="direct">Direct download</option>
+            <option value="landing">Download page</option>
+          </select>
+        </label>
+        {owners ? (
+          <label>
+            Link owner
+            <select name="ownerId">
+              <option value="">Keep current owner</option>
+              {owners.map((owner) => (
+                <option value={owner.id}>{owner.username}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <div data-target-editor hidden>
+          <label class="check-note">
+            <input type="checkbox" name="retarget" />
+            Change or reconfirm shared items
+          </label>
+          <fieldset data-target-fields hidden disabled>
+            <legend>Shared items</legend>
+            <div data-target-list></div>
+            <template data-target-template>
+              <div data-target-row>
+                <label>
+                  Storage root
+                  <select data-target-mount required>
+                    {mounts.map((mount) => (
+                      <option value={mount.id}>{mount.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Path in storage
+                  <input
+                    data-target-path
+                    required
+                    placeholder="/folder/file.txt"
+                  />
+                </label>
+                <button type="button" data-target-remove>
+                  Remove item
+                </button>
+              </div>
+            </template>
+            <button type="button" data-target-add>
+              Add item
+            </button>
+          </fieldset>
+        </div>
+
         <div class="two-fields">
           <label>
             Expires at
@@ -180,8 +188,7 @@ export function shareEditor(
           </label>
         </div>
         <p class="form-hint" data-lease-help>
-          Each browser uses one download lease per file version or archive.
-          Matching retries and byte ranges reuse that lease for one hour.
+          Resuming the same download within an hour counts once.
         </p>
         <label class="check-note" data-latest-field>
           <input type="checkbox" name="latestAtPath" />
@@ -209,6 +216,7 @@ export function shareResult() {
         Share URL
         <input type="url" readonly data-share-url />
       </label>
+      <p data-result-audience class="result-audience"></p>
       <p data-copy-result aria-live="polite"></p>
       <div class="dialog-actions">
         <button type="button" data-close>
@@ -320,6 +328,7 @@ function breadcrumbs(page: FilesPage, mountLabel: string) {
     )
     .sort((a, b) => b.segments.length - a.segments.length)[0]
   const anchorParts = anchor?.segments || []
+  if (!ref.segments.length && !page.query) return null
   return (
     <nav aria-label="Breadcrumb" class="crumbs">
       <a href="/_/files">{icon('folder', 16)}All files</a>
@@ -379,20 +388,40 @@ export async function renderFiles(page: FilesPage) {
     mount.available !== false &&
     (page.permissions?.includes(action) ?? true)
   const canUpload = can('upload') && !mount?.readOnly
-  const tools = (
-    <>
-      {can('share') && canUpload ? (
-        <button type="button" data-action="request">
-          {icon('share')}Request files
-        </button>
-      ) : null}
-      {canUpload ? (
-        <button class="primary" data-upload-button>
-          {icon('upload')}Upload files
-        </button>
-      ) : null}
-    </>
+  const uploadButton = (
+    <button type="button" class="primary" data-upload-button>
+      {icon('plus', 17)}Upload files
+    </button>
   )
+  const home =
+    !page.query &&
+    (!page.ref.segments.length ||
+      [page.home, ...(page.entryPoints ?? [])].some(
+        (ref) =>
+          ref?.mountId === page.ref.mountId &&
+          ref.segments.length === page.ref.segments.length &&
+          ref.segments.every((part, i) => part === page.ref.segments[i]),
+      ))
+  const desk =
+    canUpload && home
+      ? sharingDesk(
+          uploadButton,
+          can('share') ? 'folder' : null,
+          can('share'),
+          'Let someone add files here. Your other files stay hidden.',
+        )
+      : null
+  const tools =
+    canUpload && !home ? (
+      <>
+        {uploadButton}
+        {can('share') ? (
+          <button type="button" data-request-folder>
+            Request files
+          </button>
+        ) : null}
+      </>
+    ) : undefined
   const fileContents = (
     <section
       id="file-manager"
@@ -403,28 +432,21 @@ export async function renderFiles(page: FilesPage) {
           : page.mounts
         ).map(({ id, label, readOnly }) => ({ id, label, readOnly })),
       )}
+      data-can-share={can('share') ? 'true' : undefined}
       data-upload-url={canUpload ? '/_/uploads' : undefined}
     >
-      <div class="folder-summary">
-        <span>
-          {page.ref.segments.length
-            ? 'Folder'
-            : mount?.readOnly
-              ? 'Read-only storage'
-              : 'Storage'}
-        </span>
-        {page.error ? null : (
-          <>
-            <span class="separator">/</span>
-            <span>
-              {page.entries.length.toLocaleString()}{' '}
-              {page.entries.length === 1 ? 'item' : 'items'}
-              {pagination && pagination.pages > 1 ? ' on this page' : ''}
-            </span>
-          </>
-        )}
-      </div>
-      {entryLinks(page.ref.segments.at(-1) || label, page.folderLinks)}
+      {desk}
+      <section
+        class="folder-uploads"
+        aria-label="Uploads to this folder"
+        data-folder-uploads
+        hidden
+      >
+        <h2>Uploads</h2>
+        <p class="upload-summary" role="status" data-upload-status></p>
+        <div data-transfer-list></div>
+      </section>
+      {entryLinks(page.ref.segments.at(-1) || label, page.folderLinks, true)}
       {page.error ? (
         <div role="alert">
           {empty('Storage unavailable', page.error, 'storage')}
@@ -433,6 +455,14 @@ export async function renderFiles(page: FilesPage) {
         <>
           <div class="library-layout">
             <div class="library-results">
+              <div class="library-title">
+                <h2>{page.query ? 'Matching files' : 'In this folder'}</h2>
+                <span>
+                  {page.entries.length}{' '}
+                  {page.entries.length === 1 ? 'item' : 'items'}
+                  {pagination && pagination.pages > 1 ? ' on this page' : ''}
+                </span>
+              </div>
               <div class="file-controls">
                 <form method="get" action="/_/files" class="search-form">
                   <input type="hidden" name="mount" value={page.ref.mountId} />
@@ -501,16 +531,6 @@ export async function renderFiles(page: FilesPage) {
                   </div>
                 </div>
               </div>
-              <section
-                class="folder-uploads"
-                aria-label="Uploads to this folder"
-                data-folder-uploads
-                hidden
-              >
-                <h2>Uploads to this folder</h2>
-                <p class="upload-summary" role="status" data-upload-status></p>
-                <div data-transfer-list></div>
-              </section>
               <div class="selection-tools" data-selection-tools hidden>
                 <strong data-selection-count></strong>
                 {action('share', 'Share', 'share')}
@@ -615,15 +635,29 @@ export async function renderFiles(page: FilesPage) {
                         <time datetime={entry.modifiedAt}>
                           {dateLabel(entry.modifiedAt)}
                         </time>
-                        <button
-                          type="button"
-                          class="icon-btn"
-                          data-row-menu
-                          aria-label={'Actions for ' + entry.name}
-                          aria-haspopup="dialog"
-                        >
-                          {icon('dots')}
-                        </button>
+                        <div class="entry-actions">
+                          {(entry.permissions?.includes('share') ??
+                          can('share')) ? (
+                            <button
+                              class="row-share"
+                              type="button"
+                              data-share-entry
+                              aria-label={'Share ' + entry.name}
+                            >
+                              {icon('share', 15)}
+                              <span>Share</span>
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            class="icon-btn"
+                            data-row-menu
+                            aria-label={'Actions for ' + entry.name}
+                            aria-haspopup="dialog"
+                          >
+                            {icon('dots')}
+                          </button>
+                        </div>
                       </div>
                     )
                   })}
@@ -663,8 +697,10 @@ export async function renderFiles(page: FilesPage) {
                 </nav>
               ) : null}
             </div>
-            <aside class="library-context" aria-label="Folder details">
-              {libraryCover('Folder details', 'folder')}
+            <details class="folder-info">
+              <summary>
+                {icon('info', 16)}Folder details and tools{icon('down', 14)}
+              </summary>
               <div class="context-body">
                 <dl class="context-facts">
                   <dt>Location</dt>
@@ -712,7 +748,7 @@ export async function renderFiles(page: FilesPage) {
                   ) : null}
                 </div>
               </div>
-            </aside>
+            </details>
           </div>
         </>
       )}
@@ -886,11 +922,12 @@ export async function renderShares(
           </div>
           <div class="share-columns" aria-hidden="true">
             <span>Shared items</span>
-            <span>Link and access</span>
+            <span>Who can use it</span>
           </div>
           {page.shares.map((s) => (
             <article
               class="share-record"
+              data-purpose={s.targetType === 'request' ? 'request' : 'download'}
               data-link-state={s.status === 'Active' ? 'active' : 'inactive'}
               id={'share-' + s.id}
               tabindex={-1}
@@ -919,27 +956,27 @@ export async function renderShares(
               {sharedItems(s, page.mounts)}
               <div class="share-info">
                 <div class="share-alias">
-                  <strong>/{s.alias}</strong>
+                  <strong>
+                    {s.targetType === 'request'
+                      ? 'File request'
+                      : s.targetType === 'folder'
+                        ? 'Shared folder'
+                        : 'Download link'}
+                  </strong>
                   <span class="share-status" data-status={s.status}>
                     {s.status}
                   </span>
                 </div>
-                <p>
-                  {s.targetType === 'request'
-                    ? 'Upload request'
-                    : s.targetType === 'folder'
-                      ? 'Folder link'
-                      : s.targetType === 'selection'
-                        ? 'File selection'
-                        : s.mode === 'direct'
-                          ? 'Direct download'
-                          : 'Download page'}{' '}
-                  · {accessLabel[s.access]}
-                </p>
+                <p>{accessLabel[s.access]}</p>
                 <small>
                   {s.expiresAt
                     ? 'Expires ' + dateLabel(s.expiresAt)
                     : 'No expiry'}
+                  {s.targetType === 'file'
+                    ? s.mode === 'direct'
+                      ? ' · Downloads immediately'
+                      : ' · Opens a download page'
+                    : ''}
                   {s.maxDownloads
                     ? ' · ' +
                       s.maxDownloads +
@@ -950,13 +987,14 @@ export async function renderShares(
                   {s.maxBytes
                     ? ' · ' + sizeLabel(s.maxBytes) + ' upload limit'
                     : ''}
-                  {page.owners
+                  {page.owners && s.ownerId !== page.user.id
                     ? ' · ' +
                       (ownerNames.has(s.ownerId)
                         ? 'Owned by ' + ownerNames.get(s.ownerId)
                         : 'Owner unavailable')
                     : ''}
                 </small>
+                <small class="link-address">/{s.alias}</small>
               </div>
               <div class="share-commands">
                 {s.enabled ? (
@@ -970,7 +1008,7 @@ export async function renderShares(
                   </button>
                 ) : (
                   <button type="button" data-toggle-share>
-                    {icon('share', 15)}Enable
+                    {icon('share', 15)}Turn link on
                   </button>
                 )}
                 <details class="share-management">
@@ -987,11 +1025,11 @@ export async function renderShares(
                     </button>
                     {s.enabled ? (
                       <button type="button" data-toggle-share>
-                        {icon('lock', 15)}Disable
+                        {icon('lock', 15)}Turn link off
                       </button>
                     ) : null}
                     <button class="danger-text" type="button" data-revoke-share>
-                      {icon('trash', 15)}Revoke
+                      {icon('trash', 15)}Delete link
                     </button>
                   </div>
                 </details>
@@ -1000,11 +1038,17 @@ export async function renderShares(
           ))}
         </div>
       ) : (
-        empty(
-          'No shared links yet',
-          'Open a file’s actions and choose Create share link to send it to someone.',
-          'share',
-        )
+        <>
+          {' '}
+          {empty(
+            'No shared links yet',
+            'Choose a file and select Share. Its link will appear here.',
+            'share',
+          )}
+          <a class="button" href="/_/files">
+            Choose a file
+          </a>
+        </>
       )}
       {shareEditor(page.csrf, page.mounts, page.owners)}
       {shareResult()}

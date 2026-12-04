@@ -261,7 +261,7 @@ export function appShell(
         >
           {icon('close')}
         </button>
-        <nav aria-label="Workspace">
+        <nav aria-label="More options">
           <span class="section-title">Workspace</span>
           {sections
             .filter(([id]) => !cloud || id !== 'trash')
@@ -316,6 +316,11 @@ export function appShell(
           </nav>
         ) : null}
         <div class="rail-foot">
+          {!cloud ? (
+            <button type="button" class="nav-item" data-open="preferences">
+              {icon('settings', 17)}Display preferences
+            </button>
+          ) : null}
           {shell.user.admin ? (
             <a
               class={'nav-item' + (current === 'admin' ? ' current' : '')}
@@ -351,39 +356,39 @@ export function appShell(
         data-close-navigation
       ></button>
       <div class="work">
-        <header class="topbar">
-          <button
-            type="button"
-            class="nav-toggle"
-            data-navigation
-            aria-controls="navigation"
-            aria-expanded="false"
-          >
-            {icon('menu', 16)}
-            Menu
-          </button>
-          <div class="breadcrumbs">
-            <span class="compact-mark">
+        <header class="topbar masthead">
+          <div class="masthead-inner">
+            <a class="brand masthead-brand" href="/_/files" aria-label={root}>
               {brandmark()}
-              {cloud ? root : null}
-            </span>
-            {crumb || <span>{heading}</span>}
-          </div>
-          {!cloud ? (
-            <div class="bar-end">
-              <button
-                class="icon-btn"
-                type="button"
-                data-open="preferences"
-                title="Display preferences"
-                aria-label="Display preferences"
+              <span>{root}</span>
+            </a>
+            <nav class="primary-pages" aria-label="Workspace">
+              <a
+                href="/_/files"
+                aria-current={current === 'files' ? 'page' : undefined}
               >
-                {icon('settings')}
-              </button>
-            </div>
-          ) : null}
+                Files
+              </a>
+              <a
+                href="/_/shares"
+                aria-current={current === 'shares' ? 'page' : undefined}
+              >
+                Shared links
+              </a>
+            </nav>
+            <button
+              type="button"
+              class="nav-toggle"
+              data-navigation
+              aria-controls="navigation"
+              aria-expanded="false"
+            >
+              {icon('menu', 18)}Menu
+            </button>
+          </div>
         </header>
         <main id="workspace" tabindex={-1}>
+          {crumb ? <div class="page-path">{crumb}</div> : null}
           <div class="page-heading">
             <h1>{heading}</h1>
             {tools ? <div class="actions">{tools}</div> : null}
@@ -445,19 +450,49 @@ export function appShell(
     </div>
   )
 }
-export function libraryCover(title: string, glyph: Glyph) {
+export function sharingDesk(
+  upload: RemixNode,
+  request: 'folder' | 'cloud' | null,
+  canShare: boolean,
+  requestHelp: string,
+) {
   return (
-    <div class="library-cover">
-      <h2>
-        {icon(glyph, 18)}
-        {title}
-      </h2>
-    </div>
+    <section class="sharing-desk" aria-label="Send and receive files">
+      <div class="send-file">
+        <span class="task-icon">{icon('upload', 23)}</span>
+        <div class="task-text">
+          <h2>{canShare ? 'Send a file' : 'Add files'}</h2>
+          <p>
+            {canShare
+              ? 'Add your file, then choose who can open its link.'
+              : 'Choose files from your device to add to this folder.'}
+          </p>
+        </div>
+        {upload}
+      </div>
+      {request ? (
+        <button
+          type="button"
+          class="request-file"
+          id={request === 'cloud' ? 'new-request' : undefined}
+          data-request-folder={request === 'folder' ? true : undefined}
+          aria-label="Request files"
+        >
+          <span class="task-icon">{icon('download', 23)}</span>
+          <span class="task-text">
+            <strong>Request files</strong>
+            <span>{requestHelp}</span>
+          </span>
+          {icon('arrow', 18)}
+        </button>
+      ) : null}
+    </section>
   )
 }
 export function fileLinkList(
   name: string,
   links: { path: string; manage: string; audience: string; status: string }[],
+  folder = false,
 ) {
   if (!links.length) return null
   return (
@@ -466,7 +501,10 @@ export function fileLinkList(
         aria-label={'Shared links for ' + name + ' (' + links.length + ')'}
       >
         {icon('share', 14)}
-        {links.length} shared {links.length === 1 ? 'link' : 'links'}
+        {folder
+          ? 'Links to this folder (' + links.length + ')'
+          : links.length +
+            (links.length === 1 ? ' shared link' : ' shared links')}
         {icon('down', 12)}
       </summary>
       <ul>
@@ -512,22 +550,41 @@ export function fileLinkList(
 }
 export function linkSearch() {
   return (
-    <div class="link-search">
-      <label>
-        {icon('search', 18)}
-        <input
-          type="search"
-          data-link-search
-          aria-label="Search shared links"
-          placeholder="Find a file or link…"
-        />
-      </label>
-      <select data-link-filter aria-label="Link status">
-        <option value="all">All statuses</option>
-        <option value="active">Active</option>
-        <option value="inactive">Inactive</option>
-      </select>
-    </div>
+    <>
+      <div class="link-purpose" role="group" aria-label="Show links by purpose">
+        {(
+          [
+            ['all', 'All links'],
+            ['download', 'Downloads'],
+            ['request', 'File requests'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            type="button"
+            data-link-purpose={value}
+            aria-pressed={value === 'all'}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div class="link-search">
+        <label>
+          {icon('search', 18)}
+          <input
+            type="search"
+            data-link-search
+            aria-label="Search shared links"
+            placeholder="Find a file or link…"
+          />
+        </label>
+        <select data-link-filter aria-label="Link status">
+          <option value="all">All statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+    </>
   )
 }
 export function dialog(id: string, label: string, content: RemixNode) {

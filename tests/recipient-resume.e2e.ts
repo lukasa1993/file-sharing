@@ -17,14 +17,15 @@ describe('resuming a public handoff', { session: 'owner' }, () => {
     await uploadFiles(screen, [file])
     await shareItem(screen, file.name)
     await screen
-      .getByLabel('Access', { exact: true })
+      .getByLabel('Who can use this link?', { exact: true })
       .selectOption({ value: 'public' })
-    await screen.getByRole('checkbox', /I confirm/).check()
+    await screen.getByText('Link settings', { exact: true }).tap()
     await screen.getByLabel('Open link as').selectOption({ value: 'landing' })
     // Leave enough time to interrupt a real loopback response on either engine.
-    await screen.getByText('Expiry and limits', { exact: true }).tap()
     await screen.getByLabel('Download bandwidth (KiB/s)').fill('256')
-    await screen.getByRole('button', 'Create link', { exact: true }).tap()
+    await screen
+      .getByRole('button', 'Create public link', { exact: true })
+      .tap()
     const url = await screen
       .getByRole('dialog', 'Your link is ready')
       .getByLabel('Share URL')

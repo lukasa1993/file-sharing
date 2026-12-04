@@ -9,5 +9,5 @@ export async function signInOwner(
   await screen.getByLabel('Username').fill(owner.username)
   await screen.getByLabel('Password', { exact: true }).fill(owner.password)
   await screen.getByRole('button', 'Sign in').tap()
-  await screen.getByRole('button', 'Display preferences').waitFor()
+  await screen.getByRole('navigation', 'Workspace').waitFor()
 }

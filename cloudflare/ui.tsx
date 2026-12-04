@@ -9,7 +9,7 @@ import {
   entryLabel,
   fileLinkList,
   icon,
-  libraryCover,
+  sharingDesk,
   linkSearch,
   signedOut,
   sizeLabel,
@@ -241,17 +241,18 @@ function linkDialogs() {
               Open link
             </a>
           </div>
+          <p class="result-audience" id="ready-access"></p>
           <p role="status" id="copy-status"></p>
         </div>
       </dialog>
       <dialog id="confirm" aria-labelledby="confirm-title">
         <form method="dialog" class="cloud-form">
-          <h2 id="confirm-title">Withdraw link?</h2>
+          <h2 id="confirm-title">Stop sharing this link?</h2>
           <p id="confirm-help"></p>
           <p id="confirm-error" class="error" role="alert" hidden></p>
           <div class="actions">
             <button type="button" id="confirm-action" class="danger">
-              Withdraw link
+              Stop sharing
             </button>
             <button value="cancel">Cancel</button>
           </div>
@@ -296,8 +297,8 @@ export async function renderUploadRequest(
           ) : (
             <>
               <p>
-                Files you add go to the person who sent this link. Only they can
-                see the collection.
+                Choose the files you want to send. Other people using this link
+                can’t see them.
               </p>
               {picker()}
               {feedback()}
@@ -339,7 +340,7 @@ function fileLinks(name: string, links: OwnerShare[] | undefined, now: number) {
     name,
     (links ?? []).map((link) => ({
       path: link.href,
-      manage: '#share-' + link.id,
+      manage: '/_/shares#share-' + link.id,
       audience: shareAccess[link.access],
       status: linkStatus(link, now),
     })),
@@ -382,19 +383,27 @@ function fileRows({ files, nextCursor, shares }: CloudLibrary) {
             <button type="button" data-file-share>
               Share
             </button>
-            <a
-              class="button"
-              href={
-                '/api/transfers/files/' +
-                encodeURIComponent(file.id) +
-                '/download'
-              }
-            >
-              Download
-            </a>
-            <button type="button" data-file-delete>
-              Delete
-            </button>
+            <details class="file-more">
+              <summary aria-label={'More actions for ' + file.name}>
+                {icon('dots', 18)}
+              </summary>
+              <div>
+                {' '}
+                <a
+                  class="button"
+                  href={
+                    '/api/transfers/files/' +
+                    encodeURIComponent(file.id) +
+                    '/download'
+                  }
+                >
+                  Download
+                </a>
+                <button type="button" data-file-delete>
+                  Delete
+                </button>
+              </div>
+            </details>
           </div>
         </li>
       ))}
@@ -402,7 +411,7 @@ function fileRows({ files, nextCursor, shares }: CloudLibrary) {
   )
 }
 
-function shareRows(library: CloudLibrary, standalone: boolean) {
+function shareRows(library: CloudLibrary) {
   const names = new Map(library.files.map((file) => [file.id, file.name]))
   const now = Date.now()
   return (
@@ -411,10 +420,8 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
       class="cloud-links"
       aria-label="Shared links"
       data-link-directory
-      hidden={!standalone && !library.shares.length}
     >
-      {standalone ? null : <h2>Shared links</h2>}
-      {standalone && library.shares.length ? linkSearch() : null}
+      {library.shares.length ? linkSearch() : null}
       <p class="no-link-match" data-no-link-match role="status" hidden>
         No matching links
       </p>
@@ -425,9 +432,7 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
             const fileLocation =
               link.fileId && !link.unavailable
                 ? (names.has(link.fileId)
-                    ? standalone
-                      ? '/_/files'
-                      : ''
+                    ? '/_/files'
                     : '/_/files?' +
                       new URLSearchParams({ focus: link.fileId })) +
                   '#file-' +
@@ -445,6 +450,7 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
                 id={'share-' + link.id}
                 tabindex={-1}
                 data-link={link.id}
+                data-purpose={link.kind === 'request' ? 'request' : 'download'}
                 data-link-state={status === 'Active' ? 'active' : 'inactive'}
                 data-path={link.href}
               >
@@ -490,7 +496,7 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
                       </>
                     ) : null}
                     <button type="button" data-link-withdraw>
-                      Withdraw
+                      Stop sharing
                     </button>
                   </div>
                 ) : null}
@@ -498,13 +504,19 @@ function shareRows(library: CloudLibrary, standalone: boolean) {
             )
           })}
         </ul>
-      ) : standalone ? (
-        empty(
-          'No shared links yet',
-          'Share a file or create an upload request.',
-          'share',
-        )
-      ) : null}
+      ) : (
+        <>
+          {' '}
+          {empty(
+            'No shared links yet',
+            'Share a file or create an upload request.',
+            'share',
+          )}
+          <a class="button" href="/_/files">
+            Choose a file
+          </a>
+        </>
+      )}
     </section>
   )
 }
@@ -529,14 +541,11 @@ export async function renderCloudLibrary(
   more: boolean,
 ) {
   const html = await renderToString(
-    more ? (
-      fileRows(library)
-    ) : (
-      <>
-        {standalone ? null : fileContents(library)}
-        {shareRows(library, standalone)}
-      </>
-    ),
+    more
+      ? fileRows(library)
+      : standalone
+        ? shareRows(library)
+        : fileContents(library),
   )
   return new Response(html, {
     headers: {
@@ -608,14 +617,12 @@ export async function renderCloudPage(
     )
   }
   if (!user) throw new Error('Cloud workspace requires a session.')
-  const tools = library ? (
-    <>
-      {kind === 'home' ? filePicker('Upload files') : null}
-      <button type="button" id="new-request">
-        {icon('share')}Request files
-      </button>
-    </>
-  ) : undefined
+  const requestButton = (
+    <button type="button" id="new-request">
+      Request files{icon('arrow', 16)}
+    </button>
+  )
+  const tools = library && kind === 'shares' ? requestButton : undefined
   return documentPage(
     heading,
     appShell(
@@ -633,9 +640,19 @@ export async function renderCloudPage(
           <div id="cloud-library">
             {kind === 'home' ? (
               <div class="library-layout">
-                <div class="cloud-directory">
-                  <section id="drop" aria-label="Files">
+                <div class="cloud-directory" id="drop">
+                  {sharingDesk(
+                    filePicker('Upload files'),
+                    'cloud',
+                    true,
+                    'Get a link people can use to send you files after verifying their email.',
+                  )}
+                  <section aria-label="Files">
                     {transferList()}
+                    <div class="library-title">
+                      <h2>Saved files</h2>
+                      {!user.admin ? <span>Kept for 30 days</span> : null}
+                    </div>
                     {fileContents(library)}
                     <button
                       id="more-files"
@@ -645,26 +662,10 @@ export async function renderCloudPage(
                       Load more files
                     </button>
                   </section>
-                  {shareRows(library, false)}
                 </div>
-                <aside class="library-context" aria-label="Library details">
-                  {libraryCover('Library details', 'folder')}
-                  <div class="context-body">
-                    <dl class="context-facts">
-                      <dt>Owner</dt>
-                      <dd>{user.email}</dd>
-                      <dt>File retention</dt>
-                      <dd>{user.admin ? 'No expiry' : '30 days'}</dd>
-                    </dl>
-                    <a class="context-link" href="/_/shares">
-                      {icon('share', 16)}Manage shared links{' '}
-                      {icon('chevron', 14)}
-                    </a>
-                  </div>
-                </aside>
               </div>
             ) : (
-              shareRows(library, true)
+              shareRows(library)
             )}
             {linkDialogs()}
           </div>

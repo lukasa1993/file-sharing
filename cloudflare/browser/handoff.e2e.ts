@@ -73,6 +73,7 @@ test.setup(
       .getByLabel('Password', { exact: true })
       .fill(credentials.user('owner').password)
     await screen.getByRole('button', 'Sign in', { exact: true }).tap()
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await screen.getByRole('link', 'Administration').waitFor()
     await screen.getByRole('link', 'Administration').tap()
     await screen.getByRole('heading', 'Storage limits').waitFor()
@@ -122,8 +123,8 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     const entry = screen
       .getByRole('listitem')
       .filter({ has: screen.getByText(name, { exact: true }) })
-      .filter({ has: screen.getByRole('button', 'Share') })
-    await entry.getByRole('button', 'Share').tap()
+      .filter({ has: screen.getByRole('button', 'Share', { exact: true }) })
+    await screen.getByRole('button', 'Share this file', { exact: true }).tap()
     const path = await createLink(screen, 'file')
     await app.open('/_/files')
     await entry.getByText('1 shared link', { exact: true }).tap()
@@ -166,8 +167,8 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     const entry = screen
       .getByRole('listitem')
       .filter({ has: screen.getByText(name, { exact: true }) })
-      .filter({ has: screen.getByRole('button', 'Share') })
-    await entry.getByRole('button', 'Share').tap()
+      .filter({ has: screen.getByRole('button', 'Share', { exact: true }) })
+    await entry.getByRole('button', 'Share', { exact: true }).tap()
     const path = await createLink(screen, 'file', true)
     await browser.clearCookies()
     await app.open(path)
@@ -197,16 +198,20 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     await app.open('/')
     await screen.getByRole('button', 'Request files').tap()
     const path = await createLink(screen, 'request')
+    await screen
+      .getByRole('navigation', 'Workspace')
+      .getByRole('link', 'Shared links')
+      .tap()
     const row = screen
       .getByRole('listitem')
       .filter({ has: screen.getByText(path, { exact: true }) })
 
-    await row.getByRole('button', 'Withdraw').tap()
+    await row.getByRole('button', 'Stop sharing').tap()
     await screen
-      .getByRole('dialog', 'Withdraw link?')
-      .getByRole('button', 'Withdraw link')
+      .getByRole('dialog', 'Stop sharing this link?')
+      .getByRole('button', 'Stop sharing')
       .tap()
-    await screen.getByText('Link withdrawn.', { exact: true }).waitFor()
+    await screen.getByText('Sharing stopped.', { exact: true }).waitFor()
     await browser.clearCookies()
     await app.open(path)
 
@@ -224,6 +229,10 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     await app.open('/')
     await screen.getByRole('button', 'Request files').tap()
     const path = await createLink(screen, 'request')
+    await screen
+      .getByRole('navigation', 'Workspace')
+      .getByRole('link', 'Shared links')
+      .tap()
     await screen.getByText(path, { exact: true }).waitFor()
     expect(
       await browser.evaluate(
@@ -246,11 +255,11 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
       buffer: Buffer.from('Contribution from a verified sender.'),
     })
 
-    await screen.getByRole('status').filter({ hasText: 'Uploaded' }).waitFor()
+    await screen.getByRole('status').filter({ hasText: 'Sent' }).waitFor()
     await app.screenshot('cloud-request-mobile')
     await expect(
-      screen.getByRole('status').filter({ hasText: 'Uploaded' }),
-    ).toContainText('Uploaded')
+      screen.getByRole('status').filter({ hasText: 'Sent' }),
+    ).toContainText('Sent')
     await expect(screen.getByText(name, { exact: true })).toBeVisible()
     await expect(screen.getByRole('heading', 'Your files')).toHaveCount(0)
     await expect(browser).toHaveURL(path)

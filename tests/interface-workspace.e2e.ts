@@ -156,7 +156,7 @@ describe('working across the file workspace', { session: 'owner' }, () => {
     await browser.keyboard.press('Control+x')
     await link(screen, 'Destination').tap()
     await screen.getByRole('heading', 'Destination', { level: 1 }).waitFor()
-    await screen.getByRole('button', 'Display preferences').focus()
+    await screen.getByRole('button', 'Menu').focus()
     await browser.keyboard.press('Control+v')
     const move = screen.getByRole('dialog', 'Move items')
 
@@ -182,6 +182,7 @@ describe('working across the file workspace', { session: 'owner' }, () => {
     await link(screen, 'Shared links').tap()
     await screen.getByRole('heading', 'Shared links', { level: 1 }).waitFor()
 
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await screen.getByRole('button', 'Recent', { exact: true }).tap()
     const recent = screen.getByRole('dialog', 'Recently opened')
     await recent
@@ -257,6 +258,7 @@ describe('working across the file workspace', { session: 'owner' }, () => {
       .getByLabel('Password', { exact: true })
       .fill(secrets.get('memberPassword'))
     await screen.getByRole('button', 'Sign in', { exact: true }).tap()
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     const storage = screen.getByRole('navigation', 'Storage')
     await storage.getByRole('link', 'Design review', { exact: true }).tap()
     await screen
@@ -277,6 +279,7 @@ describe('working across the file workspace', { session: 'owner' }, () => {
       parent,
     )
 
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await storage.getByRole('link', 'Releases', { exact: true }).tap()
 
     await expect(
@@ -413,6 +416,8 @@ describe('working across the file workspace', { session: 'owner' }, () => {
         await screen
           .getByRole('heading', 'Shared links', { level: 1 })
           .waitFor()
+        if (!(await screen.getByRole('button', /^Transfers/).isVisible()))
+          await screen.getByRole('button', 'Menu', { exact: true }).tap()
         await screen.getByRole('button', /^Transfers/).tap()
         const job = screen.getByRole('group', file.name)
         await job.getByRole('button', 'Pause').waitFor()

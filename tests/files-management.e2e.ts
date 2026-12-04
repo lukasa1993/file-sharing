@@ -29,6 +29,7 @@ async function actions(screen: Screen, name: string, action: string) {
     .tap()
 }
 async function upToRoot(screen: Screen) {
+  await screen.getByRole('button', 'Menu', { exact: true }).tap()
   await screen
     .getByRole('navigation', 'Storage')
     .getByRole('link', 'Files')
@@ -83,6 +84,7 @@ describe('file management', { session: 'owner' }, () => {
     await openFolder(screen, parent)
     await newFolder(screen, child)
     await upToRoot(screen)
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     const storage = screen.getByRole('navigation', 'Storage')
 
     await storage.getByRole('button', 'Folders in Files').tap()
@@ -219,6 +221,7 @@ describe('file management', { session: 'owner' }, () => {
       .tap()
     await screen.getByText('Moved to trash.', { exact: true }).waitFor()
     await upload(screen, browser, name, 'Replacement minutes')
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await screen.getByRole('link', 'Trash').tap()
 
     await screen
@@ -283,6 +286,7 @@ describe('file management', { session: 'owner' }, () => {
     await screen.getByText('Added to favorites.', { exact: true }).waitFor()
     await upToRoot(screen)
 
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await button(screen, 'Favorites').tap()
     await screen
       .getByRole('dialog', 'Favorites')

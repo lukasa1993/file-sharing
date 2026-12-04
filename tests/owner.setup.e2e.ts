@@ -7,9 +7,7 @@ test.setup(
   { sessions: ['owner'] },
   async ({ app, screen, session }) => {
     await signInOwner(app, screen)
-    await expect(
-      screen.getByRole('button', 'Display preferences'),
-    ).toBeVisible()
+    await expect(screen.getByRole('navigation', 'Workspace')).toBeVisible()
     await session.save('owner')
   },
 )

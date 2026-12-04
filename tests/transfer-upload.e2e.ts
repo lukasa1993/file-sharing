@@ -64,6 +64,25 @@ describe('browser transfers', { session: 'owner' }, () => {
     await screen.getByRole('button', 'Keep both', { exact: true }).tap()
     const renamed = original.name.replace(/\.txt$/, ' (2).txt')
     await screen.getByRole('link', renamed, { exact: true }).waitFor()
+    const recentUpload = screen
+      .getByRole('group', original.name, { exact: true })
+      .first()
+    await recentUpload.getByRole('button', 'Share this file').tap()
+    const editor = screen.getByRole('dialog', 'Share files')
+    await expect(editor.getByText(renamed, { exact: true })).toBeVisible()
+    await expect(editor.getByLabel('Custom link address')).toBeHidden()
+    await editor
+      .getByLabel('Who can use this link?')
+      .selectOption({ value: 'public' })
+    await editor.getByRole('button', 'Create public link').tap()
+    const result = screen.getByRole('dialog', 'Your link is ready')
+    const link = await result.getByLabel('Share URL').inputValue()
+    const delivered = await browser.evaluate(
+      async (url) => (await fetch(url, { credentials: 'omit' })).text(),
+      link,
+    )
+    expect(delivered).toBe('Revised')
+    await result.getByRole('button', 'Done').tap()
     expect(
       (await downloadFile(screen, browser, original.name)).bytes.toString(),
     ).toBe('Original')
@@ -80,6 +99,7 @@ describe('browser transfers', { session: 'owner' }, () => {
     const original = await readFile(
       new URL('./fixtures/handoff.txt', import.meta.url),
     )
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await screen.getByRole('button', 'Display preferences').tap()
     await screen
       .getByLabel('When uploads have the same name')
@@ -111,6 +131,7 @@ describe('browser transfers', { session: 'owner' }, () => {
     try {
       await mkdir(join(folder, '資料'), { recursive: true })
       await writeFile(join(folder, '資料', 'notes.txt'), text)
+      await screen.getByText('Folder details and tools', { exact: true }).tap()
       await screen.getByRole('button', 'Upload folder').setInputFiles(folder)
       await screen.getByRole('button', 'Dismiss').waitFor()
 
@@ -208,6 +229,7 @@ describe('browser transfers', { session: 'owner' }, () => {
         await screen.getByText(/^Failed ·/).waitFor()
         await browser.unroute(patch)
         await browser.reload()
+        await screen.getByRole('button', 'Menu', { exact: true }).tap()
         await screen.getByRole('button', /^Transfers/).tap()
         const choose = screen.getByRole('button', 'Choose file to resume')
         await choose.setInputFiles(different)
@@ -253,7 +275,7 @@ describe('browser transfers', { session: 'owner' }, () => {
     await screen.getByText(/^Failed ·/).waitFor()
 
     await screen.getByRole('button', 'Cancel', { exact: true }).tap()
-    await screen.getByText(/^Completed ·/).waitFor()
+    await screen.getByText(/^Uploaded ·/).waitFor()
     const saved = await downloadFile(screen, browser, original.name)
 
     expect(acknowledged).toBe(204)
@@ -266,6 +288,7 @@ describe('browser transfers', { session: 'owner' }, () => {
   }) => {
     const original = filePayload('duplicate.txt', 'First version.')
     await uploadFiles(screen, [original])
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await screen.getByRole('button', 'Display preferences').tap()
     const select = screen.getByLabel('When uploads have the same name')
     const dismiss = await browser.onDialog('dismiss')
@@ -280,6 +303,7 @@ describe('browser transfers', { session: 'owner' }, () => {
       ...original,
       buffer: Buffer.from('Approved revision.'),
     }
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await screen.getByRole('button', /^Transfers/).tap()
     await screen.getByRole('button', 'Dismiss').tap()
     await screen.getByRole('button', 'Close Transfers').tap()

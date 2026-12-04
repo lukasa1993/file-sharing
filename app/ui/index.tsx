@@ -176,8 +176,7 @@ export async function renderPublicShare(p: PublicSharePage) {
       {upload ? (
         <>
           <p>
-            Choose files or a folder to send. This upload link keeps the
-            folder’s contents private.
+            The files you choose will go to the person who sent you this link.
           </p>
           <div class="upload-drop" data-drop-target>
             {icon('upload', 32)}

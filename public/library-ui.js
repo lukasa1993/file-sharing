@@ -1,5 +1,4 @@
-// Both workspace profiles use the same mobile drawer and link directory.
-const narrow = window.matchMedia('(max-width: 720px)')
+// Both workspace profiles use the same navigation drawer and link directory.
 function setDrawer(open) {
   const app = document.querySelector('.app')
   if (!app) return
@@ -9,7 +8,7 @@ function setDrawer(open) {
   work.inert = open
   trigger.setAttribute('aria-expanded', String(open))
   if (open) app.querySelector('[data-close-navigation]').focus()
-  else if (narrow.matches) trigger.focus()
+  else trigger.focus()
 }
 function openDrawer() {
   return document.querySelector('.app[data-navigation="open"]')
@@ -49,13 +48,11 @@ document.addEventListener('keydown', (event) => {
     }
   }
 })
-narrow.addEventListener('change', () => {
-  if (openDrawer()) setDrawer(false)
-})
 
-function filterLinks(event) {
-  if (!event.target.matches('[data-link-search], [data-link-filter]')) return
-  const directory = event.target.closest('[data-link-directory]')
+function filterLinks(directory) {
+  const purpose = directory.querySelector(
+    '[data-link-purpose][aria-pressed="true"]',
+  ).dataset.linkPurpose
   const query = directory
     .querySelector('[data-link-search]')
     .value.trim()
@@ -64,6 +61,7 @@ function filterLinks(event) {
   let found = 0
   for (const row of directory.querySelectorAll('[data-link-state]')) {
     row.hidden =
+      (purpose !== 'all' && row.dataset.purpose !== purpose) ||
       (status !== 'all' && row.dataset.linkState !== status) ||
       !row.textContent.toLowerCase().includes(query)
     if (!row.hidden) found++
@@ -75,8 +73,18 @@ function filterLinks(event) {
   }
   directory.querySelector('[data-no-link-match]').hidden = found > 0
 }
-document.addEventListener('input', filterLinks)
-document.addEventListener('change', filterLinks)
+document.addEventListener('input', (event) => {
+  if (event.target.matches('[data-link-search], [data-link-filter]'))
+    filterLinks(event.target.closest('[data-link-directory]'))
+})
+document.addEventListener('click', (event) => {
+  const choice = event.target.closest('[data-link-purpose]')
+  if (!choice) return
+  const directory = choice.closest('[data-link-directory]')
+  for (const item of directory.querySelectorAll('[data-link-purpose]'))
+    item.setAttribute('aria-pressed', String(item === choice))
+  filterLinks(directory)
+})
 
 document.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-copy-path]')

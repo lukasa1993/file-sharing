@@ -7,6 +7,7 @@ const finishedStates = new Set(['Completed', 'Skipped', 'Cancelled'])
 let loadedScope = ''
 let stateStore
 let uploadNotice = () => {}
+let shareUploadedFile
 
 function database() {
   return (stateStore ??= new Promise((resolve, reject) => {
@@ -308,7 +309,8 @@ function ownerScope() {
   const share = document.querySelector('[data-share-id]')?.dataset.shareId
   return id ? 'owner:' + id : share ? 'share:' + share : ''
 }
-export async function initUploads(notice) {
+export async function initUploads(notice, shareFile) {
+  shareUploadedFile = shareFile
   document.querySelectorAll('[data-upload-directory]').forEach((input) => {
     input.webkitdirectory = true
   })
@@ -425,7 +427,13 @@ export function renderTransfers() {
           '/s · ' +
           Math.ceil((job.size - job.offset) / job.rate) +
           's remaining'
-      row.append(el('strong', job.relative), el('small', status), progress)
+      if (job.state === 'Completed')
+        status =
+          (job.scope.startsWith('share:') ? 'Sent' : 'Uploaded') +
+          ' · ' +
+          fileSize(job.size)
+      row.append(el('strong', job.relative), el('small', status))
+      if (!finishedStates.has(job.state)) row.append(progress)
       if (job.state === 'Name conflict')
         row.append(el('p', 'A file or folder with this name is already here.'))
       if (job.error) {
@@ -452,6 +460,12 @@ export function renderTransfers() {
           'resume',
           job.file && !job.verify ? 'Retry / resume' : 'Choose file to resume',
         )
+      if (
+        job.state === 'Completed' &&
+        panel?.closest('[data-can-share="true"]') &&
+        job.location
+      )
+        button('share', 'Share this file')
       if (job.state === 'Name conflict') {
         button('keep-both', 'Keep both')
         button('skip', 'Skip')
@@ -600,6 +614,15 @@ document.addEventListener('click', (e) => {
   const job = jobs.get(target.dataset.uploadTask)
   if (!job || job.scope !== loadedScope) return
   const action = target.dataset.uploadAction
+  if (action === 'share' && shareUploadedFile && job.state === 'Completed') {
+    target.disabled = true
+    safely(
+      shareUploadedFile(job).finally(() => {
+        target.disabled = false
+      }),
+    )
+    return
+  }
   if (job.state === 'Name conflict' && ['keep-both', 'skip'].includes(action)) {
     if (action === 'skip') {
       job.state = 'Skipped'

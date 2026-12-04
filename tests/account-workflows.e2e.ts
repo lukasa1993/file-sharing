@@ -24,7 +24,7 @@ async function memberLogin(
     .getByLabel('Password', { exact: true })
     .fill(secrets.get(password))
   await screen.getByRole('button', 'Sign in').tap()
-  await screen.getByRole('navigation', 'Storage').waitFor()
+  await screen.getByRole('navigation', 'Workspace').waitFor()
 }
 
 describe('accounts and administration', { session: 'owner' }, () => {
@@ -78,6 +78,7 @@ describe('accounts and administration', { session: 'owner' }, () => {
     await memberLogin(app, screen, name, 'memberPassword')
 
     await expect(screen.getByText('handoff.txt', { exact: true })).toBeVisible()
+    await screen.getByRole('button', 'Menu', { exact: true }).tap()
     await expect(screen.getByRole('link', 'Administration')).toHaveCount(0)
   })
 

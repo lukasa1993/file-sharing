@@ -199,7 +199,16 @@ async function refreshLibrary() {
     id('file-contents').replaceWith(snapshot.getElementById('file-contents'))
     id('more-files').hidden = !files.dataset.nextCursor
   }
-  id('shared-links').replaceWith(snapshot.getElementById('shared-links'))
+  if (page === 'shares') {
+    const links = snapshot.getElementById('links')
+    if (links && id('links')) {
+      id('links').replaceWith(links)
+      id('shared-links')
+        .querySelector('[data-link-search]')
+        .dispatchEvent(new Event('input', { bubbles: true }))
+    } else
+      id('shared-links').replaceWith(snapshot.getElementById('shared-links'))
+  }
 }
 
 function appendFiles(files, more) {
@@ -247,14 +256,14 @@ function handleLibraryClick(event) {
     )
   } else if (link && control.hasAttribute('data-link-withdraw')) {
     showConfirm(
-      'Withdraw link?',
+      'Stop sharing this link?',
       'People who open ' +
         link.path +
         ' will no longer be able to start a transfer.',
-      'Withdraw link',
+      'Stop sharing',
       async () => {
         await api('/api/shares/' + encodeURIComponent(link.link), 'DELETE')
-        id('notice').textContent = 'Link withdrawn.'
+        id('notice').textContent = 'Sharing stopped.'
       },
     )
   }
@@ -307,6 +316,13 @@ function wireEditor() {
         const url = new URL(linkPath(link), location.origin).href
         id('created-url').value = url
         id('open-created').href = url
+        id('ready-access').textContent = !editing
+          ? 'People who verify their email can send files using this link.'
+          : access === 'public'
+            ? 'Anyone with this link can download the file.'
+            : access === 'password'
+              ? 'People with the link and password can download the file.'
+              : 'People who verify their email can download the file.'
         id('copy-status').textContent = ''
         id('share-password').value = ''
         id('link-form').hidden = true
@@ -372,7 +388,7 @@ function wirePicker() {
       activeUploads.add(controller)
       try {
         state.textContent = 'Uploading · ' + size(file.size)
-        await uploadFile(file, {
+        const saved = await uploadFile(file, {
           ...(page === 'request' && { requestId: alias }),
           signal: controller.signal,
           onProgress(sent) {
@@ -382,7 +398,12 @@ function wirePicker() {
         progress.value = progress.max
         state.textContent = 'Uploaded · ' + size(file.size)
         control.remove()
-        if (page === 'home') await refreshLibrary().catch(feedback)
+        if (page === 'home') {
+          item.append(button('Share this file', () => showEditor(saved)))
+          await refreshLibrary().catch(feedback)
+        } else {
+          state.textContent = 'Sent · ' + size(file.size)
+        }
       } catch (error) {
         if (controller.signal.aborted) return
         state.textContent = message(error)
@@ -472,6 +493,10 @@ function prepareRecipient(link) {
 async function initialize() {
   wireWorkspace()
   id('retry-open').addEventListener('click', () => location.reload())
+  if (page === 'home' && location.hash.startsWith('#share-')) {
+    location.replace('/_/shares' + location.hash)
+    return
+  }
   if (page === 'request') wirePicker()
   else if (page === 'share') {
     prepareRecipient(await api(linkEndpoint))

@@ -225,8 +225,30 @@ function syncShareFields() {
     upload = shareKind === 'upload'
   $('[data-password-field]', f).hidden = !password
   f.elements.password.required = password && !editId
-  $('[data-public-warning]', f).hidden = !pub
-  f.elements.confirmPublic.required = pub
+  const warning = $('[data-public-warning]', f)
+  const submit = $('[data-share-submit]', f)
+  warning.hidden = !pub
+  if (pub) {
+    const audience = f.elements.alias.value.trim()
+      ? 'Anyone who knows or guesses this address'
+      : 'Anyone with this link'
+    warning.textContent =
+      audience +
+      (upload
+        ? ' can add files to this folder.'
+        : ' can download the shared items.')
+    submit.textContent = editId ? 'Save public link' : 'Create public link'
+    submit.value = 'confirm-public'
+    submit.setAttribute('aria-describedby', warning.id)
+  } else {
+    submit.textContent = editId
+      ? 'Save changes'
+      : upload
+        ? 'Create upload link'
+        : 'Create link'
+    submit.value = ''
+    submit.removeAttribute('aria-describedby')
+  }
   const targetFields = $('[data-target-fields]', f)
   targetFields.hidden = targetFields.disabled =
     !editId || !f.elements.retarget.checked
@@ -242,6 +264,7 @@ function shareDialog(rows, kind, existing) {
   const d = $('#share-editor'),
     f = $('#share-form')
   f.reset()
+  f.querySelector('details.options').open = false
   formError(f, '')
   shareKind = kind
   editId = existing?.id || ''
@@ -264,17 +287,10 @@ function shareDialog(rows, kind, existing) {
   )
   setLabel(
     d,
-    '[data-share-submit]',
-    existing
-      ? 'Save changes'
-      : kind === 'upload'
-        ? 'Create upload link'
-        : 'Create link',
-  )
-  setLabel(
-    d,
     '[data-share-summary]',
-    shareTargets.map((ref) => ref.segments.at(-1) || ref.mountId).join(', '),
+    existing
+      ? shareTargets.map((ref) => ref.segments.at(-1) || ref.mountId).join(', ')
+      : rows.map((row) => row.name).join(', '),
   )
   if (existing) {
     f.elements.latestAtPath.checked = !!existing.latestAtPath
@@ -301,7 +317,7 @@ function shareDialog(rows, kind, existing) {
   syncShareFields()
   show('share-editor')
 }
-async function submitShare(f) {
+async function submitShare(f, submitter) {
   const value = f.elements
   const body = {
     kind: shareKind,
@@ -312,7 +328,8 @@ async function submitShare(f) {
         : {}),
     mode: shareKind === 'upload' ? 'landing' : value.mode.value,
     access: value.access.value,
-    confirmPublic: value.confirmPublic.checked,
+    confirmPublic:
+      submitter?.value === 'confirm-public' && value.access.value === 'public',
   }
   if (!editId || value.expiresAt.dataset.original !== value.expiresAt.value) {
     body.expiresAt = value.expiresAt.value
@@ -337,6 +354,16 @@ async function submitShare(f) {
       : null
     body.latestAtPath = value.latestAtPath.checked
   }
+  const audience =
+    value.access.value === 'public'
+      ? 'Anyone with this link'
+      : value.access.value === 'password'
+        ? 'People with the link and password'
+        : 'People who sign in with this link'
+  const accessSummary =
+    shareKind === 'upload'
+      ? audience + ' can add files to this folder.'
+      : audience + ' can download the shared items.'
   const result = await json(
     editId ? shares + '/' + encodeURIComponent(editId) : shares,
     editId ? 'PATCH' : 'POST',
@@ -346,10 +373,10 @@ async function submitShare(f) {
   await refresh()
   const url = $('[data-share-url]')
   url.value = copiedUrl
+  setLabel($('#share-result'), '[data-result-audience]', accessSummary)
   setLabel($('#share-result'), '[data-copy-result]', '')
   show('share-result')
-  url.focus()
-  url.select()
+  $('#share-result [data-copy-result-url]').focus()
 }
 async function submitOp(f) {
   const body = {
@@ -854,7 +881,7 @@ export function initActions() {
     }
     if (f.id === 'share-form') {
       event.preventDefault()
-      working(f, () => submitShare(f))
+      working(f, () => submitShare(f, event.submitter))
     }
     if (f.matches('[data-json-form]')) {
       event.preventDefault()
@@ -916,6 +943,9 @@ export function initActions() {
     },
     true,
   )
+  document.addEventListener('input', (e) => {
+    if (e.target.matches('#share-form [name=alias]')) syncShareFields()
+  })
   document.addEventListener('change', (e) => {
     if (e.target.matches('[data-share-select]')) {
       const count = all('[data-share-select]:checked').length
@@ -1063,14 +1093,14 @@ export function initActions() {
         if (
           b.hasAttribute('data-revoke-share') &&
           (await ask(
-            'Revoke /' +
+            'Delete /' +
               row.alias +
-              '? Anyone with this link will lose access.',
+              '? This link will stop working. Your files will stay in place.',
           ))
         ) {
           await json(shares + '/' + row.id, 'DELETE')
           await refresh()
-          notice('Link revoked.')
+          notice('Link deleted.')
         }
       } else if (b.dataset.trashOp) {
         const op = b.dataset.trashOp

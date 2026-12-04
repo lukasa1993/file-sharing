@@ -18,24 +18,28 @@ async function saveLink(
   access: 'public' | 'password' | 'authenticated',
   options: { landing?: boolean; upload?: boolean; edit?: boolean } = {},
 ) {
-  await screen.getByRole('textbox', /^Link address/).fill(alias)
+  if (!(await screen.getByLabel('Expires at').isVisible()))
+    await screen.getByText('Link settings', { exact: true }).tap()
+  await screen.getByRole('textbox', /^Custom link address/).fill(alias)
   await screen
-    .getByLabel('Access', { exact: true })
+    .getByLabel('Who can use this link?', { exact: true })
     .selectOption({ value: access })
   if (options.landing)
     await screen.getByLabel('Open link as').selectOption({ value: 'landing' })
-  if (access === 'public')
-    await screen.getByRole('checkbox', /I confirm/).check()
   if (access === 'password')
     await screen.getByLabel('Share password').fill(secrets.get('sharePassword'))
   await screen
     .getByRole(
       'button',
-      options.edit
-        ? 'Save changes'
-        : options.upload
-          ? 'Create upload link'
-          : 'Create link',
+      access === 'public'
+        ? options.edit
+          ? 'Save public link'
+          : 'Create public link'
+        : options.edit
+          ? 'Save changes'
+          : options.upload
+            ? 'Create upload link'
+            : 'Create link',
       { exact: true },
     )
     .tap()
@@ -203,7 +207,7 @@ describe('sharing with recipients', { session: 'owner' }, () => {
     await screen
       .getByRole('button', 'Choose files')
       .setInputFiles({ name: filename, mimeType: 'text/plain', buffer: bytes })
-    await screen.getByText(/Completed ·/).waitFor()
+    await screen.getByText(/Sent ·/).waitFor()
     await app.open('/' + alias)
     const visibleToNextVisitor = await screen
       .getByText(filename, { exact: true })
@@ -250,16 +254,16 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       .getByRole('dialog', 'Link history')
       .getByRole('button', 'Close Link history')
       .tap()
-    await record(alias).getByRole('button', 'Disable').tap()
-    await record(alias).getByRole('button', 'Enable').waitFor()
+    await record(alias).getByRole('button', 'Turn link off').tap()
+    await record(alias).getByRole('button', 'Turn link on').waitFor()
     const disabled = await request.get('/' + alias)
-    await record(alias).getByRole('button', 'Enable').tap()
+    await record(alias).getByRole('button', 'Turn link on').tap()
     await record(alias).getByText('Manage', { exact: true }).tap()
-    await record(alias).getByRole('button', 'Disable').waitFor()
+    await record(alias).getByRole('button', 'Turn link off').waitFor()
     const active = await request.get('/' + alias)
-    await record(alias).getByRole('button', 'Revoke').tap()
+    await record(alias).getByRole('button', 'Delete link').tap()
     await screen.getByRole('button', 'Confirm', { exact: true }).tap()
-    await screen.getByText('Link revoked.', { exact: true }).waitFor()
+    await screen.getByText('Link deleted.', { exact: true }).waitFor()
     const revoked = await request.get('/' + alias)
 
     expect(previous.status).toBe(404)
@@ -287,7 +291,7 @@ describe('sharing with recipients', { session: 'owner' }, () => {
       mimeType: 'text/plain',
       buffer: bytes,
     })
-    await screen.getByText(/Completed ·/).waitFor()
+    await screen.getByText(/Uploaded ·/).waitFor()
     await screen
       .getByRole('button', 'Actions for ' + replacement, { exact: true })
       .waitFor()
@@ -299,6 +303,7 @@ describe('sharing with recipients', { session: 'owner' }, () => {
     })
     await record.getByText('Manage', { exact: true }).tap()
     await record.getByRole('button', 'Edit').tap()
+    await screen.getByText('Link settings', { exact: true }).tap()
     await screen.getByLabel('Change or reconfirm shared items').check()
     await screen.getByLabel('Path in storage').fill('/' + replacement)
     await saveLink(screen, alias, 'public', { edit: true })
