@@ -367,17 +367,6 @@ export function appShell(
       <div class="work">
         <header class="topbar masthead">
           <div class="masthead-inner">
-            <button
-              type="button"
-              class="nav-toggle"
-              data-navigation
-              aria-controls="navigation"
-              aria-label="Menu"
-              aria-expanded="false"
-            >
-              {icon('menu', 19)}
-              <span>Menu</span>
-            </button>
             <a class="brand masthead-brand" href="/_/files" aria-label={root}>
               {brandmark()}
               <span>{root}</span>
@@ -396,6 +385,26 @@ export function appShell(
                 Shared links
               </a>
             </nav>
+            <button
+              type="button"
+              class="nav-toggle"
+              data-navigation
+              aria-controls="navigation"
+              aria-label="Menu"
+              aria-expanded="false"
+            >
+              {icon('menu', 19)}
+              <span>Menu</span>
+            </button>
+            <a
+              class="masthead-account"
+              href="/_/account"
+              aria-label={'Account for ' + shell.user.username}
+              aria-current={current === 'account' ? 'page' : undefined}
+              title={shell.user.username}
+            >
+              {shell.user.username.slice(0, 2).toUpperCase()}
+            </a>
           </div>
         </header>
         <main id="workspace" tabindex={-1}>
@@ -470,7 +479,6 @@ export function sharingDesk(
   return (
     <section class="sharing-desk" aria-label="Send and receive files">
       <div class="send-file">
-        <span class="task-icon">{icon('upload', 23)}</span>
         <div class="task-text">
           <h2>{canShare ? 'Send a file' : 'Add files'}</h2>
           <p>
@@ -517,7 +525,7 @@ export function fileLinkList(
 ) {
   const first = links[0]
   if (!first)
-    return folder ? null : <span class="no-file-links">No links to manage</span>
+    return folder ? null : <span class="no-file-links">No shared links</span>
   const active = links.filter(
     (link) => link.status === 'Active' || link.status === 'Expires soon',
   )
@@ -670,6 +678,16 @@ export function fileTypeLabel(name: string, folder = false) {
   return names[kind] ?? ext.toUpperCase() + ' file'
 }
 
+export function noMatchingLinks() {
+  return (
+    <div class="no-link-match" data-no-link-match hidden>
+      <span role="status">No matching links</span>
+      <button type="button" data-reset-links>
+        Clear filters
+      </button>
+    </div>
+  )
+}
 export function linkSearch() {
   return (
     <>
@@ -727,13 +745,19 @@ export function dialog(id: string, label: string, content: RemixNode) {
     </dialog>
   )
 }
-export function empty(title: string, message: string, glyph: Glyph = 'folder') {
+export function empty(
+  title: string,
+  message: string,
+  glyph: Glyph = 'folder',
+  action?: RemixNode,
+) {
   return (
     <div class="empty">
       <span class="empty-icon">{icon(glyph, 20)}</span>
       <div>
         <h2>{title}</h2>
         <p>{message}</p>
+        {action}
       </div>
     </div>
   )

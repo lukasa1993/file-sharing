@@ -7,7 +7,7 @@
 }
 :root {
   color-scheme: light;
-  --canvas: #fbfbf9;
+  --canvas: #f5f7fa;
   --sidebar: var(--panel);
   --sidebar-text: var(--ink);
   --sidebar-muted: var(--muted);
@@ -1999,11 +1999,11 @@ input[aria-invalid='true'],
 }
 .public-bar {
   background: var(--sidebar);
-  color: white;
-  border: 0;
+  color: var(--ink);
+  border-bottom: 1px solid var(--stroke);
 }
 .public-bar .brand {
-  color: white;
+  color: inherit;
 }
 .public-shell {
   min-height: 100vh;
@@ -2388,8 +2388,13 @@ dialog {
       background-color 140ms ease-out,
       color 140ms ease-out;
   }
-  .rail {
-    transition: transform 170ms ease-out;
+  .app > .rail {
+    transition:
+      transform 160ms ease-out,
+      visibility 0s linear 160ms;
+  }
+  .app[data-navigation='open'] > .rail {
+    transition-delay: 0s;
   }
 }
 #preview {
@@ -2506,7 +2511,13 @@ dialog {
   margin-bottom: 20px;
 }
 .inspection article {
-  max-width: 70ch;
+  max-width: 76ch;
+  overflow-x: auto;
+  padding: clamp(16px, 3vw, 32px);
+  margin-top: 20px;
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
 }
 .inspection article :where(p, ul, ol, blockquote, pre, h2, h3) {
   margin-block: 1em;
@@ -2844,6 +2855,9 @@ dialog {
     > :is(section:not(:first-child), form, details) {
     grid-column: 2;
   }
+  .app[data-section='account'] .admin-layout > .sign-out {
+    grid-column: 1;
+  }
   .app[data-section='account'] .profile {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
@@ -2856,12 +2870,9 @@ dialog {
 /* Keep sending, receiving and finding an existing file together on the first screen. */
 .sharing-desk {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  margin: 0 0 28px;
-  border: 1px solid var(--stroke);
-  border-radius: 18px;
-  overflow: hidden;
-  background: var(--panel);
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 14px;
+  margin: 0 0 24px;
 }
 .sharing-desk > div {
   display: grid;
@@ -2871,8 +2882,34 @@ dialog {
   gap: 12px 15px;
   padding: clamp(18px, 2.4vw, 32px);
 }
-.sharing-desk .send-file {
-  background: color-mix(in srgb, var(--file) 60%, var(--panel));
+.sharing-desk > .send-file {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: start;
+  gap: 16px;
+  min-height: 188px;
+  padding: 24px 35% 24px 28px;
+  border-radius: 16px;
+  color: white;
+  background:
+    linear-gradient(90deg, #101f46 52%, transparent 77%),
+    #101f46 url('/assets/lshare-folio.webp') right center / auto 115% no-repeat;
+}
+.send-file .task-text h2 {
+  color: inherit;
+  font-size: clamp(1.45rem, 2.4vw, 2rem);
+}
+.send-file .task-text p {
+  color: #d5e1fd;
+}
+.sharing-desk .send-file :is(button, .cloud-picker) {
+  grid-column: 1;
+  background: white;
+  color: #193b85;
+  border-color: transparent;
+}
+.sharing-desk .send-file :is(button, .cloud-picker):hover {
+  background: #e5edff;
 }
 .sharing-desk .send-file:only-child {
   grid-column: 1 / -1;
@@ -3052,8 +3089,7 @@ dialog {
     min-height: 44px;
   }
   .sharing-desk .request-file {
-    border-inline-start: 0;
-    border-top: 1px solid var(--stroke);
+    border: 1px solid var(--stroke);
   }
   .task-text h2 {
     font-size: 1.18rem;
@@ -3103,7 +3139,7 @@ dialog {
   inset: 0 auto 0 0;
   z-index: 12;
   width: min(310px, 88vw);
-  transform: none;
+  transform: translateX(-100%);
   visibility: hidden;
   padding: 26px 16px 18px;
   border: 0;
@@ -3177,7 +3213,7 @@ dialog {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin: 0;
+  margin-inline-start: auto;
   min-height: 42px;
   padding: 4px 9px;
   border: 0;
@@ -3237,9 +3273,8 @@ dialog {
   grid-column: auto;
   text-align: start;
   padding: clamp(18px, 2.4vw, 32px);
-  border: 0;
-  border-inline-start: 1px solid var(--stroke);
-  border-radius: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
   background: var(--panel);
 }
 .sharing-desk > .request-file:hover {
@@ -3271,8 +3306,7 @@ dialog {
     grid-template-columns: 33px minmax(0, 1fr) 18px;
     gap: 12px;
     padding: 15px;
-    border-inline-start: 0;
-    border-top: 1px solid var(--stroke);
+    border: 1px solid var(--stroke);
   }
   .request-file .task-text > span {
     font-size: 0.87rem;
@@ -3672,5 +3706,233 @@ dialog[data-covered]::backdrop {
 @media (max-width: 650px) {
   .file-table[data-display='list'] [data-entry] {
     padding-block: 7px;
+  }
+}
+
+.masthead-account {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--stroke);
+  background: var(--file);
+  color: var(--file-ink);
+  border-radius: 50%;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.masthead-account:hover,
+.masthead-account[aria-current='page'] {
+  outline: 2px solid var(--accent);
+}
+.primary-pages a[aria-current='page'] {
+  background: var(--file);
+  color: var(--file-ink);
+}
+.clear-search {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  min-width: 30px;
+  min-height: 40px;
+}
+.empty {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding-block: clamp(28px, 4vw, 54px);
+}
+.empty .button {
+  margin-top: 16px;
+}
+.no-link-match button {
+  margin-inline-start: 8px;
+}
+.archive-downloads {
+  margin-block: 18px;
+}
+.share-card,
+.auth-layout {
+  box-shadow: 0 12px 48px #1524430c;
+}
+.share-card h1,
+.auth-card p,
+.profile dd {
+  overflow-wrap: anywhere;
+}
+.share-marker {
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--stroke);
+}
+.auth-card form small,
+#recipient-hint {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.admin-layout {
+  display: grid;
+  max-width: none;
+}
+.admin-layout > .admin-section {
+  margin: 0;
+}
+.permission-layout form[aria-label] {
+  display: grid;
+  gap: 12px;
+  max-width: 32rem;
+}
+.permission-layout form[aria-label] > button {
+  justify-self: start;
+}
+.permission-layout form p {
+  margin: 0;
+}
+@media (min-width: 960px) {
+  .permission-layout {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .admin-layout:has(> .subnav) {
+    grid-template-columns: 155px minmax(0, 1fr);
+    align-items: start;
+  }
+  .admin-layout > .subnav {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    top: 18px;
+    flex-direction: column;
+    padding: 8px;
+  }
+  .subnav a {
+    min-height: 40px;
+  }
+  .admin-layout > .subnav ~ section {
+    grid-column: 2;
+  }
+}
+@media (max-width: 650px) {
+  .masthead-account {
+    width: 34px;
+    height: 34px;
+  }
+  .masthead-inner {
+    gap: 8px;
+  }
+  .sharing-desk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .sharing-desk > .send-file {
+    min-height: 148px;
+    padding: 18px 35% 18px 18px;
+    gap: 10px;
+    background-size:
+      auto,
+      32% auto;
+  }
+  .sharing-desk > .request-file {
+    grid-column: 1;
+  }
+  .app .masthead .nav-toggle {
+    margin-inline-start: auto;
+  }
+}
+
+@media (min-width: 721px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+html:has(.app[data-navigation='open'], dialog:modal) {
+  overflow: hidden;
+}
+.rail,
+dialog {
+  overscroll-behavior: contain;
+}
+.file-table .file-row[data-move-target] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--active);
+}
+:where(button:not(:disabled), .button, .row-share, .masthead-account):active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+:is(button[aria-busy='true'], form[aria-busy='true'] button[type='submit']) {
+  position: relative;
+  cursor: progress;
+}
+:is(
+  button[aria-busy='true'],
+  form[aria-busy='true'] button[type='submit']
+)::after {
+  content: '';
+  position: absolute;
+  inset: auto 15% 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.entry-identity > .inline-rename {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+}
+.inline-rename input {
+  flex: 1 1 8rem;
+}
+.inline-rename .rename-error {
+  flex-basis: 100%;
+  color: var(--danger);
+}
+.rename-error:empty,
+.inline-rename ~ .file-subtitle {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .folder-toggle,
+  .compact-form button,
+  .transfer-item button,
+  .record-actions button,
+  .file-link-trigger,
+  .inline-rename button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog:modal:not(:fullscreen) {
+    animation: dialog-enter 130ms ease-out;
+  }
+  dialog::backdrop,
+  .app[data-navigation='open'] > .drawer-shade {
+    animation: backdrop-enter 130ms ease-out;
+  }
+  :is(
+    button[aria-busy='true'],
+    form[aria-busy='true'] button[type='submit']
+  )::after {
+    animation: pending-action 900ms ease-in-out infinite alternate;
+  }
+  @keyframes pending-action {
+    from {
+      opacity: 0.35;
+      transform: scaleX(0.45);
+    }
+  }
+  @keyframes dialog-enter {
+    from {
+      opacity: 0;
+      translate: 0 5px;
+    }
+  }
+  @keyframes backdrop-enter {
+    from {
+      opacity: 0;
+    }
   }
 }

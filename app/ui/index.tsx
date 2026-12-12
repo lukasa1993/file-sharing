@@ -22,9 +22,13 @@ export async function renderProviderRedirect(location: string, brand: string) {
     'Continue to your identity provider',
     signedOut(
       brand,
-      <p>
-        <a href={location}>Continue to your identity provider</a>
-      </p>,
+      <section class="share-card">
+        <h1>Continue sign-in</h1>
+        <p>Your identity provider will open automatically.</p>
+        <a class="button primary" href={location}>
+          Continue to your identity provider
+        </a>
+      </section>,
     ),
     '',
     200,
@@ -132,6 +136,25 @@ export async function renderPublicShare(p: PublicSharePage) {
               Parent folder
             </a>
           ) : null}
+          {p.downloadUrl ? (
+            <div
+              class="actions archive-downloads"
+              role="group"
+              aria-label="Download all items"
+            >
+              {archiveFormats.map((format) => (
+                <a
+                  class="button"
+                  href={p.downloadUrl + '&format=' + format.extension}
+                  download
+                  data-rmx-document
+                >
+                  {icon('archive')}
+                  {format.label}
+                </a>
+              ))}
+            </div>
+          ) : null}
           <p>
             {p.entries?.length || 0}{' '}
             {p.entries?.length === 1 ? 'item' : 'items'}
@@ -155,21 +178,6 @@ export async function renderPublicShare(p: PublicSharePage) {
                 </li>
               ))}
             </ul>
-          ) : null}
-          {p.downloadUrl ? (
-            <div class="actions">
-              {archiveFormats.map((format) => (
-                <a
-                  class="button"
-                  href={p.downloadUrl + '&format=' + format.extension}
-                  download
-                  data-rmx-document
-                >
-                  {icon('archive')}
-                  {format.label}
-                </a>
-              ))}
-            </div>
           ) : null}
         </>
       ) : null}

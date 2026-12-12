@@ -6,6 +6,7 @@ function setDrawer(open) {
   const work = app.querySelector('.work')
   app.dataset.navigation = open ? 'open' : ''
   work.inert = open
+  app.querySelector('.rail').inert = !open
   trigger.setAttribute('aria-expanded', String(open))
   if (open) app.querySelector('[data-close-navigation]').focus()
   else trigger.focus()
@@ -49,6 +50,31 @@ document.addEventListener('keydown', (event) => {
   }
 })
 
+function backdropAt(event) {
+  const dialog = event.target
+  if (!(dialog instanceof HTMLDialogElement)) return null
+  const bounds = dialog.getBoundingClientRect()
+  return event.clientX < bounds.left ||
+    event.clientX > bounds.right ||
+    event.clientY < bounds.top ||
+    event.clientY > bounds.bottom
+    ? dialog
+    : null
+}
+
+let pressedBackdrop
+document.addEventListener('pointerdown', (event) => {
+  pressedBackdrop = backdropAt(event)
+})
+document.addEventListener('click', (event) => {
+  const dialog = pressedBackdrop
+  pressedBackdrop = null
+  if (!dialog || backdropAt(event) !== dialog) return
+  if (dialog.requestClose) dialog.requestClose()
+  else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true })))
+    dialog.close()
+})
+
 function filterLinks(directory) {
   const purpose = directory.querySelector(
     '[data-link-purpose][aria-pressed="true"]',
@@ -78,11 +104,23 @@ document.addEventListener('input', (event) => {
     filterLinks(event.target.closest('[data-link-directory]'))
 })
 document.addEventListener('click', (event) => {
-  const choice = event.target.closest('[data-link-purpose]')
-  if (!choice) return
-  const directory = choice.closest('[data-link-directory]')
+  const control = event.target.closest(
+    '[data-link-purpose], [data-reset-links]',
+  )
+  if (!control) return
+  const directory = control.closest('[data-link-directory]')
+  const purpose = control.dataset.linkPurpose ?? 'all'
+  if (control.hasAttribute('data-reset-links')) {
+    const search = directory.querySelector('[data-link-search]')
+    search.value = ''
+    directory.querySelector('[data-link-filter]').value = 'all'
+    search.focus()
+  }
   for (const item of directory.querySelectorAll('[data-link-purpose]'))
-    item.setAttribute('aria-pressed', String(item === choice))
+    item.setAttribute(
+      'aria-pressed',
+      String(item.dataset.linkPurpose === purpose),
+    )
   filterLinks(directory)
 })
 

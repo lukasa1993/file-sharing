@@ -107,7 +107,12 @@ function quotaLabel(used: number, reserved: number, quota: number | null) {
   return sizeLabel(used) + ' used of ' + allowance + remaining
 }
 
-function table(title: string, headers: string[], data: RemixNode[][]) {
+function table(
+  title: string,
+  headers: string[],
+  data: RemixNode[][],
+  tools?: RemixNode,
+) {
   return (
     <section class="admin-section">
       <h2>{title}</h2>
@@ -144,8 +149,11 @@ function table(title: string, headers: string[], data: RemixNode[][]) {
           </table>
         </div>
       ) : (
-        <p class="quiet">No records.</p>
+        <p class="quiet">
+          {title === 'API tokens' ? 'You have no API tokens.' : 'No records.'}
+        </p>
       )}
+      {tools}
     </section>
   )
 }
@@ -834,24 +842,24 @@ export async function renderAccount(
           dateLabel(Number(t.expiresAt)),
           quick(self, 'revokeToken', { id: str(t.id) }, 'Revoke', true),
         ]),
-      )}
-      {form(
-        self,
-        'issueToken',
-        'Create API token',
-        <>
-          {input('Label', 'label')}
-          <label>
-            Permissions
-            <select name="scope">
-              <option value="list,read">List and read</option>
-              <option value="list">List only</option>
-              <option value="read">Read only</option>
-            </select>
-          </label>
-          {input('Expires in days', 'days', 'number')}
-        </>,
-        'Create token',
+        form(
+          self,
+          'issueToken',
+          'Create API token',
+          <>
+            {input('Label', 'label')}
+            <label>
+              Permissions
+              <select name="scope">
+                <option value="list,read">List and read</option>
+                <option value="list">List only</option>
+                <option value="read">Read only</option>
+              </select>
+            </label>
+            {input('Expires in days', 'days', 'number')}
+          </>,
+          'Create token',
+        ),
       )}
       <form method="post" action="/logout" class="sign-out">
         {csrfField(page.csrf)}

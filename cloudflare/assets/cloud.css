@@ -239,7 +239,7 @@
   border: 0;
   padding: 0;
 }
-.cloud-directory > section {
+.cloud-directory > section:not(.sharing-desk) {
   background: var(--panel);
   border: 1px solid var(--stroke);
   border-radius: 14px;

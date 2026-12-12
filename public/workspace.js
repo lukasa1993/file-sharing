@@ -143,7 +143,10 @@ let readyCallback, controller
 export function onWorkspaceReady(callback) {
   readyCallback = callback
 }
-export async function navigate(href, { replace = false, pop = false } = {}) {
+export async function navigate(
+  href,
+  { replace = false, pop = false, preservePosition = false } = {},
+) {
   const dest = new URL(href, location.href)
   if (dest.origin !== location.origin || !$('.app')) {
     location.assign(dest.href)
@@ -154,6 +157,7 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
   controller = request
   const current = $('.app')
   const outgoing = current.querySelector('main')
+  const previousFocus = document.activeElement
   outgoing.inert = true
   current.setAttribute('aria-busy', 'true')
   try {
@@ -191,6 +195,7 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
       location[replace || pop ? 'replace' : 'assign'](r.url)
       return
     }
+    const scrollTop = window.scrollY
     current.replaceWith(next)
     document.title = doc.title
     const csrf = doc.querySelector('meta[name=csrf-token]')
@@ -199,9 +204,17 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
     url.hash = dest.hash
     if (!pop) history[replace ? 'replaceState' : 'pushState']({}, '', url)
     const target = document.getElementById(url.hash.slice(1))
-    if (target) target.scrollIntoView({ block: 'center' })
-    else window.scrollTo(0, 0)
-    ;(target || $('#workspace'))?.focus({ preventScroll: true })
+    if (preservePosition) {
+      const focus = previousFocus?.matches('[data-refresh]')
+        ? $('[data-refresh]', next)
+        : null
+      ;(focus || $('#workspace')).focus({ preventScroll: true })
+      window.scrollTo(0, scrollTop)
+    } else {
+      if (target) target.scrollIntoView({ block: 'center' })
+      else window.scrollTo(0, 0)
+      ;(target || $('#workspace'))?.focus({ preventScroll: true })
+    }
     readyCallback?.()
   } catch (e) {
     if (!request.signal.aborted) notice(e.message, true)
@@ -209,15 +222,21 @@ export async function navigate(href, { replace = false, pop = false } = {}) {
     if (controller === request) {
       outgoing.inert = false
       current.removeAttribute('aria-busy')
+      if (
+        current.isConnected &&
+        document.activeElement === document.body &&
+        previousFocus?.isConnected
+      )
+        previousFocus.focus({ preventScroll: true })
     }
   }
 }
 export function refresh() {
-  return navigate(location.href, { replace: true })
+  return navigate(location.href, { replace: true, preservePosition: true })
 }
 export function working(form, fn) {
   if (form.getAttribute('aria-busy') === 'true') return
-  const buttons = all('button[type=submit]', form)
+  const buttons = all('button[type=submit]:enabled', form)
   form.setAttribute('aria-busy', 'true')
   buttons.forEach((b) => (b.disabled = true))
   formError(form, '')

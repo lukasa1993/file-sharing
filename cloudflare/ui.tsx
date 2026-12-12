@@ -15,6 +15,7 @@ import {
   icon,
   sharingDesk,
   linkSearch,
+  noMatchingLinks,
   signedOut,
   sizeLabel,
 } from '../app/ui/base'
@@ -72,9 +73,14 @@ export async function renderActivation(
                     inputmode="numeric"
                     autocomplete="one-time-code"
                     pattern="[0-9]{8}"
+                    maxlength={8}
+                    aria-describedby="code-hint"
                     required
                   />
                 </label>
+                <small id="code-hint">
+                  Enter the 8-digit code from your email.
+                </small>
                 <label>
                   Choose a password
                   <input
@@ -82,9 +88,11 @@ export async function renderActivation(
                     name="password"
                     autocomplete="new-password"
                     minlength={12}
+                    aria-describedby="password-hint"
                     required
                   />
                 </label>
+                <small id="password-hint">Use at least 12 characters.</small>
               </>
             ) : (
               <label>
@@ -492,9 +500,7 @@ function shareRows(library: CloudLibrary) {
       data-link-directory
     >
       {library.shares.length ? linkSearch() : null}
-      <p class="no-link-match" data-no-link-match role="status" hidden>
-        No matching links
-      </p>
+      {noMatchingLinks()}
       {library.shares.length ? (
         <ul class="cloud-rows file-table" id="links">
           {library.shares.map((link) => {
@@ -573,17 +579,14 @@ function shareRows(library: CloudLibrary) {
           })}
         </ul>
       ) : (
-        <>
-          {' '}
-          {empty(
-            'No shared links yet',
-            'Share a file or create an upload request.',
-            'share',
-          )}
-          <a class="button" href="/_/files">
-            Choose a file
-          </a>
-        </>
+        empty(
+          'No shared links yet',
+          'Share a file or create an upload request.',
+          'share',
+          <a class="button primary" href="/_/files">
+            Choose a file {icon('arrow', 16)}
+          </a>,
+        )
       )}
     </section>
   )
@@ -750,18 +753,24 @@ export async function renderCloudPage(
         ) : kind === 'admin' ? (
           <>
             <h2>Storage limits</h2>
-            <p>
-              Administrator uploads have no application quota or file expiry.
-            </p>
-            <p>
-              Member uploads are limited to{' '}
-              {sizeLabel(cloudLimits.maxFileBytes)} per file and expire after 30
-              days.
-            </p>
+            <dl class="profile">
+              <dt>Member file size limit</dt>
+              <dd>{sizeLabel(cloudLimits.maxFileBytes)} per file</dd>
+              <dt>Member file retention</dt>
+              <dd>30 days</dd>
+              <dt>Administrator uploads</dt>
+              <dd>No application quota or file expiry</dd>
+            </dl>
           </>
         ) : (
           <>
-            <p>{user.email}</p>
+            <h2>Profile</h2>
+            <dl class="profile">
+              <dt>Email address</dt>
+              <dd>{user.email}</dd>
+              <dt>Role</dt>
+              <dd>{user.admin ? 'Administrator' : 'Member'}</dd>
+            </dl>
             <button id="logout" type="button">
               {icon('exit')}Sign out
             </button>

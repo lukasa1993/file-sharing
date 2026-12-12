@@ -19,6 +19,7 @@ import {
   icon,
   sharingDesk,
   linkSearch,
+  noMatchingLinks,
   refUrl,
   sizeLabel,
   type Shell,
@@ -509,6 +510,16 @@ export async function renderFiles(page: FilesPage) {
                       aria-label="Search files"
                     />
                   </label>
+                  {page.query ? (
+                    <a
+                      class="clear-search"
+                      href={refUrl('/_/files', page.ref)}
+                      aria-label="Clear search"
+                      title="Clear search"
+                    >
+                      {icon('close', 16)}
+                    </a>
+                  ) : null}
                   <select name="scope" aria-label="Search scope">
                     <option value="folder" selected={page.scope !== 'tree'}>
                       This folder
@@ -957,15 +968,15 @@ export async function renderShares(
   )
   const body = (
     <section>
-      <p class="folder-summary">
-        {page.shares.length} {page.shares.length === 1 ? 'link' : 'links'}
-      </p>
+      {page.shares.length ? (
+        <p class="folder-summary">
+          {page.shares.length} {page.shares.length === 1 ? 'link' : 'links'}
+        </p>
+      ) : null}
       {page.shares.length ? (
         <div class="share-list" data-link-directory>
           {linkSearch()}
-          <p class="no-link-match" data-no-link-match role="status" hidden>
-            No matching links
-          </p>
+          {noMatchingLinks()}
           <div class="batch-share-tools" hidden>
             <span data-share-total></span>
             <button data-share-batch="disable">Disable selected</button>
@@ -1082,17 +1093,14 @@ export async function renderShares(
           ))}
         </div>
       ) : (
-        <>
-          {' '}
-          {empty(
-            'No shared links yet',
-            'Choose a file and select Share. Its link will appear here.',
-            'share',
-          )}
-          <a class="button" href="/_/files">
-            Choose a file
-          </a>
-        </>
+        empty(
+          'No shared links yet',
+          'Choose a file and select Share. Its link will appear here.',
+          'share',
+          <a class="button primary" href="/_/files">
+            Choose a file {icon('arrow', 16)}
+          </a>,
+        )
       )}
       {shareEditor(page.csrf, page.mounts, page.owners)}
       {shareResult()}
@@ -1148,16 +1156,18 @@ export async function renderTrash(page: Shell & { items: TrashView[] }) {
                 {item.deletedAt ? ' · ' + dateLabel(item.deletedAt) : ''}
               </small>
             </div>
-            <button data-trash-id={item.id} data-trash-op="restore">
-              Restore
-            </button>
-            <button
-              data-trash-id={item.id}
-              data-trash-op="purge"
-              class="danger-text"
-            >
-              Delete permanently
-            </button>
+            <div class="record-actions">
+              <button data-trash-id={item.id} data-trash-op="restore">
+                Restore
+              </button>
+              <button
+                data-trash-id={item.id}
+                data-trash-op="purge"
+                class="danger-text"
+              >
+                Delete permanently
+              </button>
+            </div>
           </article>
         )
       })}

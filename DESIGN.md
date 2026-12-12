@@ -6,7 +6,7 @@ The home folder offers two tasks. Owners can add a file and share it when the up
 
 ## Colors
 
-The navigation and file list use white surfaces on a warm off-white canvas (#FBFBF9), with pale blue for sending, green for requests, and blue (#3259D9) for the primary action and links. Amber folders distinguish directories from documents. Active link states pair a label with a green indicator. The dark theme uses the same semantic tokens with lighter text and action colors.
+The navigation and file list use white surfaces on a cool gray canvas (#F5F7FA). The send panel uses a navy background, the blue folder artwork and a white upload button. File requests use a green icon. Primary actions elsewhere use blue (#3259D9). Amber folders distinguish directories from documents. Active link states pair a label with a green indicator. The dark theme uses the same semantic tokens with lighter text and action colors.
 
 ## Typography
 
@@ -14,7 +14,7 @@ The app serves Geist locally with system fallbacks. Page titles carry the larges
 
 ## Layout
 
-Files and Shared links stay in the top navigation at every width. The menu opens from the left and holds folder browsing, account and administrator tools. A single-column library follows the sending and requesting actions. Inside a folder, those actions fit beside its title. Storage and permissions open under Folder details and tools. Account and administration group related controls by task.
+Files, Shared links and the account shortcut stay in the top navigation at every width. The menu opens from the left and holds folder browsing, account and administrator tools. A single-column library follows the sending and requesting actions. Inside a folder, those actions fit beside its title. Storage and permissions open under Folder details and tools. On wide screens, the account profile sits beside sessions and API tokens. Administration keeps its section links alongside the settings. Both use a single column on phones.
 
 ## Components
 

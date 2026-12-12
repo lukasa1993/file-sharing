@@ -31,20 +31,41 @@ let targetRows = [],
   clip = null
 const ops = '/_/api/v1/files/operations',
   shares = '/_/api/v1/shares'
-let preferences = {
+let savedPreferences = {
   theme: 'system',
   view: 'list',
   sort: 'name',
   favorites: [],
   recents: [],
 }
+let preferences = savedPreferences
+let preferenceWrites = Promise.resolve()
+const pendingDisplay = new Set()
+
+function displayPreferences() {
+  preferences = Object.assign({}, savedPreferences, ...pendingDisplay)
+  applyPrefs()
+}
 export function prefs() {
   return preferences
 }
-export async function changePrefs(data) {
-  const next = await json('/_/api/v1/preferences', 'POST', data)
-  preferences = { ...preferences, ...next }
-  applyPrefs()
+export function changePrefs(data) {
+  const display = 'view' in data || 'sort' in data || 'theme' in data
+  if (display) {
+    pendingDisplay.add(data)
+    displayPreferences()
+  }
+  const write = preferenceWrites.then(async () => {
+    try {
+      const next = await json('/_/api/v1/preferences', 'POST', data)
+      savedPreferences = { ...savedPreferences, ...next }
+    } finally {
+      pendingDisplay.delete(data)
+      displayPreferences()
+    }
+  })
+  preferenceWrites = write.catch(() => {})
+  return write
 }
 export function applyPrefs() {
   document.documentElement.dataset.theme = preferences.theme || 'system'
@@ -58,14 +79,20 @@ export function applyPrefs() {
     b.setAttribute('aria-pressed', String(b.dataset.view === preferences.view)),
   )
 }
-export async function loadPrefs() {
+export function loadPrefs() {
   if (!$('.app')) return
-  try {
-    preferences = { ...preferences, ...(await json('/_/api/v1/preferences')) }
-    applyPrefs()
-  } catch (e) {
-    notice(e.message, true)
-  }
+  preferenceWrites = preferenceWrites.then(async () => {
+    try {
+      savedPreferences = {
+        ...savedPreferences,
+        ...(await json('/_/api/v1/preferences')),
+      }
+      displayPreferences()
+    } catch (error) {
+      notice(error.message, true)
+    }
+  })
+  return preferenceWrites
 }
 export async function openSaved(kind) {
   const panel = $('[data-saved-list="' + kind + '"]')
@@ -599,7 +626,10 @@ function inlineRename(row, entry) {
   save.type = 'submit'
   cancel.textContent = 'Cancel'
   cancel.type = 'button'
-  form.append(input, save, cancel)
+  const error = document.createElement('small')
+  error.setAttribute('role', 'alert')
+  error.className = 'rename-error'
+  form.append(input, save, cancel, error)
   link.replaceWith(form)
   input.focus()
   input.select()
@@ -609,28 +639,43 @@ function inlineRename(row, entry) {
   }
   cancel.onclick = stop
   input.onkeydown = (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !save.disabled) {
       e.preventDefault()
       stop()
     }
   }
   form.onsubmit = async (event) => {
     event.preventDefault()
-    save.disabled = true
+    if (save.disabled) return
+    const name = input.value
+    if (name === entry.name) {
+      stop()
+      return
+    }
+    error.textContent = ''
+    save.disabled = cancel.disabled = input.readOnly = true
+    form.setAttribute('aria-busy', 'true')
     try {
-      if (input.value !== entry.name)
-        await json(ops, 'POST', {
-          operation: 'rename',
-          refs: [entry.ref],
-          name: input.value,
-          conflict: 'reject',
-        })
+      await json(ops, 'POST', {
+        operation: 'rename',
+        refs: [entry.ref],
+        name,
+        conflict: 'reject',
+      })
+      if (!form.isConnected) return
       clearChoice()
       await refresh()
+      const renamed = all('.file-row').find(
+        (node) => rowEntry(node).name === name,
+      )
+      $('.entry-name', renamed || row)?.focus({ preventScroll: true })
       notice('Item renamed.')
     } catch (e) {
-      notice(e.message, true)
-      save.disabled = false
+      error.textContent = e.message
+      input.focus()
+    } finally {
+      form.removeAttribute('aria-busy')
+      save.disabled = cancel.disabled = input.readOnly = false
     }
   }
 }
@@ -1032,7 +1077,13 @@ export function initActions() {
         return
       }
       if (b.hasAttribute('data-target-remove')) {
-        b.closest('[data-target-row]').remove()
+        const row = b.closest('[data-target-row]')
+        const neighbor = row.nextElementSibling || row.previousElementSibling
+        const next =
+          neighbor?.querySelector('[data-target-path]') ||
+          $('[data-target-add]', b.form)
+        row.remove()
+        next?.focus()
         return
       }
       if (b.dataset.shareBatch) {
@@ -1092,8 +1143,16 @@ export function initActions() {
             : []
         await activate(b.dataset.action, rows, b.dataset.archiveFormat)
       } else if (b.hasAttribute('data-copy-result-url')) {
-        await copy(copiedUrl)
-        $('[data-copy-result]').textContent = 'Link copied.'
+        const result = $('[data-copy-result]')
+        try {
+          await copy(copiedUrl)
+          result.textContent = 'Link copied.'
+        } catch {
+          const field = $('[data-share-url]')
+          field.focus()
+          field.select()
+          result.textContent = 'Copy the selected link.'
+        }
       } else if (b.closest('[data-share-record]')) {
         const row = JSON.parse(
             b.closest('[data-share-record]').dataset.shareRecord,

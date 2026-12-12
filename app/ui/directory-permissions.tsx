@@ -20,7 +20,7 @@ export function renderDirectoryPermissions(
     shell.mounts.find((m) => m.id === ref.mountId)?.label ??
     'Storage'
   const page = (
-    <div class="admin-layout">
+    <div class="admin-layout permission-layout">
       <section class="admin-section">
         <h2>{label}</h2>
         <p>
@@ -64,7 +64,9 @@ export function renderDirectoryPermissions(
                 ))}
               </select>
             </label>
-            <button type="submit">Grant permission</button>
+            <button class="primary" type="submit">
+              Grant permission
+            </button>
           </form>
         ) : (
           <p>You have no permissions to grant on this folder.</p>

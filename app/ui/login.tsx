@@ -20,6 +20,7 @@ export async function renderLogin({
   brand?: string
   emailLogin?: boolean
 }) {
+  const returningToShare = next && !next.startsWith('/_/') && next !== '/'
   const identifier = {
     'aria-invalid': error && !providerError ? true : undefined,
     'aria-describedby': error && !providerError ? 'login-error' : undefined,
@@ -35,7 +36,11 @@ export async function renderLogin({
       authLayout(
         <>
           <h1>Sign in</h1>
-          <p>Access your files and shared folders.</p>
+          <p>
+            {returningToShare
+              ? 'Sign in to return to the shared link you opened.'
+              : 'Access your files and shared folders.'}
+          </p>
           <form action="/login" method="post" data-rmx-document>
             {csrfField(csrf)}
             {next ? <input type="hidden" name="next" value={next} /> : null}
@@ -78,14 +83,14 @@ export async function renderLogin({
               </a>
             </p>
           ) : null}
-          <div class="auth-help">
-            {icon('share', 16)}
-            <p>
-              {next && !next.startsWith('/_/') && next !== '/'
-                ? 'Sign in to return to the shared link you opened.'
-                : 'Have a share link? Open it directly to access the shared files.'}
-            </p>
-          </div>
+          {returningToShare ? null : (
+            <div class="auth-help">
+              {icon('share', 16)}
+              <p>
+                Have a share link? Open it directly to access the shared files.
+              </p>
+            </div>
+          )}
           <script type="module" src="/assets/hydrate-login.js"></script>
         </>,
       ),

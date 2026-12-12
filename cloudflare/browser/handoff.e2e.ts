@@ -102,6 +102,16 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
     await app.open('/')
     const directory = await mkdtemp(join(tmpdir(), 'lshare-cloud-pick-'))
     let uploadStatus: number
+    const transfers = screen.getByRole('dialog', 'Transfers')
+    const finish = Promise.withResolvers<void>()
+    const completion = {
+      method: 'POST' as const,
+      url: '**/api/transfers/uploads/*/complete',
+    }
+    await browser.route(completion, async (route) => {
+      await finish.promise
+      await route.continue()
+    })
     try {
       const source = join(directory, name)
       await writeFile(source, bytes)
@@ -113,11 +123,17 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
         screen.getByLabel('Choose files').setInputFiles(source),
       ])
       uploadStatus = upload.status
-      await screen
+      await screen.getByRole('button', 'Menu', { exact: true }).tap()
+      await screen.getByRole('button', 'Transfers', { exact: true }).tap()
+      await transfers.getByRole('button', 'Cancel').waitFor()
+      finish.resolve()
+      await transfers
         .getByRole('status')
         .filter({ hasText: 'Uploaded' })
         .waitFor({ timeout: 30000 })
     } finally {
+      finish.resolve()
+      await browser.unroute(completion)
       await rm(directory, { force: true, recursive: true })
     }
     const entry = screen
@@ -126,8 +142,14 @@ describe('Cloudflare file handoff', { session: 'cloud-owner' }, () => {
       .filter({
         has: screen.getByRole('button', 'Share ' + name, { exact: true }),
       })
-    await screen.getByRole('button', 'Share this file', { exact: true }).tap()
+    await transfers
+      .getByRole('button', 'Share this file', { exact: true })
+      .tap()
     const path = await createLink(screen, 'file')
+    await transfers.getByRole('button', 'Close Transfers').tap()
+    await expect(
+      screen.getByRole('button', 'Share this file', { exact: true }),
+    ).toBeVisible()
     await app.open('/_/files')
     await entry.getByText('1 shared link', { exact: true }).tap()
     const itemLinks = screen.getByRole('dialog', 'Shared links')

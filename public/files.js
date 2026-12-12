@@ -232,17 +232,6 @@ init()
 document.addEventListener('click', (e) => {
   const target = e.target
   if (!(target instanceof Element)) return
-  const dialog = target.closest('dialog')
-  if (target === dialog && dialog) {
-    const r = dialog.getBoundingClientRect()
-    if (
-      e.clientX < r.left ||
-      e.clientX > r.right ||
-      e.clientY < r.top ||
-      e.clientY > r.bottom
-    )
-      dialog.close()
-  }
   const b = target.closest('button')
   if (b?.hasAttribute('data-folders')) {
     guard(toggleFolders(b))
@@ -280,11 +269,7 @@ document.addEventListener('click', (e) => {
   }
   if (b?.dataset.sort) {
     const key = b.dataset.sort
-    guard(
-      changePrefs({ sort: prefs().sort === key ? key + '-desc' : key }).then(
-        refresh,
-      ),
-    )
+    guard(changeSort(prefs().sort === key ? key + '-desc' : key))
     return
   }
   if (b?.hasAttribute('data-refresh')) {
@@ -368,8 +353,7 @@ document.addEventListener('contextmenu', (e) => {
   }
 })
 document.addEventListener('change', (e) => {
-  if (e.target.matches('[data-sort-picker]'))
-    guard(changePrefs({ sort: e.target.value }).then(refresh))
+  if (e.target.matches('[data-sort-picker]')) guard(changeSort(e.target.value))
   if (e.target.matches('[data-theme-picker]'))
     guard(changePrefs({ theme: e.target.value }))
 })
@@ -469,14 +453,23 @@ document.addEventListener('dragover', (e) => {
     [...e.dataTransfer.types].includes('application/x-fileserver-entries')
   ) {
     e.preventDefault()
+    row.dataset.moveTarget = 'true'
     e.dataTransfer.dropEffect = 'move'
   }
+})
+document.addEventListener('dragleave', (event) => {
+  const row = event.target.closest('[data-move-target]')
+  if (row && !row.contains(event.relatedTarget)) delete row.dataset.moveTarget
+})
+document.addEventListener('dragend', () => {
+  for (const row of all('[data-move-target]')) delete row.dataset.moveTarget
 })
 document.addEventListener('drop', (e) => {
   const row = e.target.closest('.file-row'),
     data = e.dataTransfer.getData('application/x-fileserver-entries')
   if (row && data && rowEntry(row).kind === 'directory') {
     e.preventDefault()
+    delete row.dataset.moveTarget
     try {
       dropMove(data, rowEntry(row).ref)
     } catch {
@@ -484,25 +477,25 @@ document.addEventListener('drop', (e) => {
     }
   }
 })
-// Refresh only the listing when an upload publishes. Leave the queue, dialogs,
-// search field and scroll position in place while the owner keeps working.
-let listingRevision = 0
-async function refreshUploadedFolder(folder) {
+async function changeSort(sort) {
   const current = manager()
-  const ref = currentRef()
-  if (
-    !ref ||
-    folder.mount !== ref.mountId ||
-    JSON.stringify(folder.parent) !== JSON.stringify(ref.segments)
-  )
-    return
+  await changePrefs({ sort })
+  if (current && current === manager() && prefs().sort === sort)
+    await refreshListing(
+      current,
+      'Sort order saved. Refresh the folder to update the list.',
+    )
+}
+
+// Replace only the listing so the surrounding controls and open dialogs stay in place.
+let listingRevision = 0
+async function refreshListing(current, errorMessage) {
   const revision = ++listingRevision
   const response = await fetch(location.href, {
     cache: 'no-store',
     headers: { Accept: 'text/html' },
   })
-  if (!response.ok)
-    throw new Error('Upload completed. Refresh the folder to see its contents.')
+  if (!response.ok) throw new Error(errorMessage)
   const doc = new DOMParser().parseFromString(
     await response.text(),
     'text/html',
@@ -521,6 +514,7 @@ async function refreshUploadedFolder(folder) {
   // Keep open link disclosures and an in-progress inline rename on existing rows.
   const oldRows = new Map(all('.file-row', table).map((row) => [row.id, row]))
   const focus = document.activeElement
+  const sortField = focus.dataset.sort
   for (const row of all('.file-row', replacement)) {
     const old = oldRows.get(row.id)
     if (old && old.dataset.entry === row.dataset.entry) row.replaceWith(old)
@@ -535,7 +529,11 @@ async function refreshUploadedFolder(folder) {
     .replaceWith(next.querySelector('.library-title'))
   applyPrefs()
   syncSelection()
-  if (
+  if (sortField)
+    replacement
+      .querySelector('[data-sort="' + CSS.escape(sortField) + '"]')
+      ?.focus({ preventScroll: true })
+  else if (
     focus !== document.body &&
     focus.isConnected &&
     document.activeElement !== focus
@@ -549,8 +547,20 @@ document.addEventListener(
   },
   true,
 )
-window.addEventListener('transfer-complete', (event) =>
-  guard(refreshUploadedFolder(event.detail)),
-)
+window.addEventListener('transfer-complete', (event) => {
+  const ref = currentRef()
+  const folder = event.detail
+  if (
+    ref &&
+    ref.mountId === folder.mount &&
+    JSON.stringify(ref.segments) === JSON.stringify(folder.parent)
+  )
+    guard(
+      refreshListing(
+        manager(),
+        'Upload completed. Refresh the folder to see its contents.',
+      ),
+    )
+})
 
 resumeRowShare()

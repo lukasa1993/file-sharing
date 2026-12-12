@@ -7,6 +7,7 @@ const { cloudPage: page, alias = '' } =
 const linkEndpoint = '/api/links/' + encodeURIComponent(alias)
 const activeUploads = new Set()
 let editing = null
+let editorGeneration = 0
 let confirmation = null
 let filePages = 1
 let libraryVersion = 0
@@ -40,7 +41,16 @@ async function api(path, method = 'GET', values, signal) {
   }
   const result = await fetch(path, options)
   if (result.status === 204) return null
-  const data = await result.json()
+  let data
+  try {
+    data = await result.json()
+  } catch {
+    throw new Error(
+      'Could not read the server response (HTTP ' +
+        result.status +
+        '). Please try again.',
+    )
+  }
   if (!result.ok)
     throw Object.assign(
       new Error(data.error || 'The request failed. Please try again.'),
@@ -91,10 +101,12 @@ function linkPath(link) {
 function withButton(node, action, fail = feedback) {
   if (node.disabled) return
   node.disabled = true
+  node.setAttribute('aria-busy', 'true')
   void Promise.resolve()
     .then(action)
     .finally(() => {
       node.disabled = false
+      node.removeAttribute('aria-busy')
     })
     .catch((error) => fail(error))
 }
@@ -105,18 +117,23 @@ function wireWorkspace() {
     ?.addEventListener('click', () => {
       const dialog = id('transfers')
       const list = dialog.querySelector('[data-transfer-list]')
-      list.replaceChildren()
-      for (const upload of id('uploads')?.children ?? [])
-        list.append(
-          Object.assign(document.createElement('p'), {
-            textContent: upload.textContent,
-          }),
+      const uploads = id('uploads')
+      if (uploads?.childElementCount) {
+        const position = document.createComment('inline uploads')
+        uploads.replaceWith(position)
+        list.replaceChildren(uploads)
+        dialog.addEventListener(
+          'close',
+          () => {
+            position.replaceWith(uploads)
+          },
+          { once: true },
         )
-      if (!list.childElementCount) {
+      } else {
         const empty = document.createElement('p')
         empty.className = 'quiet'
         empty.textContent = 'No transfers in this session.'
-        list.append(empty)
+        list.replaceChildren(empty)
       }
       dialog.showModal()
     })
@@ -133,6 +150,7 @@ function wireWorkspace() {
 }
 
 function showEditor(file) {
+  editorGeneration++
   editing = file
   id('link-form').reset()
   id('link-form').querySelector('details').open = false
@@ -150,7 +168,23 @@ function showEditor(file) {
   id('link-result').hidden = true
   id('editor-error').hidden = true
   id('editor').setAttribute('aria-labelledby', 'editor-title')
-  id('editor').showModal()
+  const opener = document.activeElement
+  const editor = id('editor')
+  editor.addEventListener(
+    'close',
+    () => {
+      if (
+        file &&
+        !opener.isConnected &&
+        document.activeElement === document.body
+      )
+        id('file-' + file.id)
+          ?.querySelector('[data-share-entry]')
+          ?.focus({ preventScroll: true })
+    },
+    { once: true },
+  )
+  editor.showModal()
 }
 
 function showConfirm(title, details, label, handler) {
@@ -223,11 +257,16 @@ async function loadMoreFiles() {
   const version = libraryVersion
   const more = await readLibrary(cursor)
   if (version !== libraryVersion) return
-  appendFiles(files, more.getElementById('files'))
+  const additions = more.getElementById('files')
+  const firstAdded = additions.firstElementChild
+  appendFiles(files, additions)
   filePages++
   id('more-files').hidden = !files.dataset.nextCursor
-  if (id('more-files').hidden)
-    files.lastElementChild?.querySelector('button')?.focus()
+  if (
+    document.activeElement === id('more-files') ||
+    document.activeElement === document.body
+  )
+    firstAdded?.querySelector('.entry-name')?.focus()
 }
 
 function handleLibraryClick(event) {
@@ -250,17 +289,19 @@ function handleLibraryClick(event) {
   } else if (control.hasAttribute('data-close-file-actions')) {
     id('cloud-file-actions').close()
   } else if (file && control.hasAttribute('data-file-delete')) {
+    const { file: fileId, name } = file
     showConfirm(
       'Delete file?',
-      'Deleting ' + file.name + ' also stops new downloads through its links.',
+      'Deleting ' + name + ' also stops new downloads through its links.',
       'Delete file',
       async () => {
         await api(
-          '/api/transfers/files/' + encodeURIComponent(file.file),
+          '/api/transfers/files/' + encodeURIComponent(fileId),
           'DELETE',
         )
-        id('cloud-file-actions').close()
-        id('notice').textContent = file.name + ' was deleted.'
+        if (id('cloud-file-actions').dataset.file === fileId)
+          id('cloud-file-actions').close()
+        id('notice').textContent = name + ' was deleted.'
       },
     )
   } else if (link && control.hasAttribute('data-link-copy')) {
@@ -276,7 +317,7 @@ function handleLibraryClick(event) {
       'Stop sharing',
       async () => {
         await api('/api/shares/' + encodeURIComponent(link.link), 'DELETE')
-        if (id('item-links').open) id('item-links').close()
+        if (control.closest('#item-links')?.open) id('item-links').close()
         id('notice').textContent = 'Sharing stopped.'
       },
     )
@@ -318,6 +359,9 @@ function wireEditor() {
   )
   id('link-form').addEventListener('submit', (event) => {
     event.preventDefault()
+    const generation = editorGeneration
+    const isCurrent = () => generation === editorGeneration && id('editor').open
+    id('editor-error').hidden = true
     withButton(
       id('create-link'),
       async () => {
@@ -330,6 +374,12 @@ function wireEditor() {
           values.expiresAt =
             Date.now() + Number(id('expiration').value) * 3600000
         const link = await api('/api/shares', 'POST', values)
+        if (!isCurrent()) {
+          id('notice').textContent =
+            'Link created. You can find it in Shared links.'
+          await refreshLibrary().catch(feedback)
+          return
+        }
         const url = new URL(linkPath(link), location.origin).href
         id('created-url').value = url
         id('open-created').href = url
@@ -349,21 +399,30 @@ function wireEditor() {
         await refreshLibrary().catch(feedback)
       },
       (error) => {
+        if (!isCurrent()) {
+          feedback(error)
+          return
+        }
         id('editor-error').textContent = message(error)
         id('editor-error').hidden = false
       },
     )
   })
   id('confirm-action').addEventListener('click', () => {
-    if (!confirmation) return
+    const action = confirmation
+    if (!action) return
     withButton(
       id('confirm-action'),
       async () => {
-        await confirmation()
-        id('confirm').close()
-        await refreshLibrary()
+        await action()
+        if (action === confirmation) id('confirm').close()
+        await refreshLibrary().catch(feedback)
       },
       (error) => {
+        if (!id('confirm').open || confirmation !== action) {
+          feedback(error)
+          return
+        }
         id('confirm-error').textContent = message(error)
         id('confirm-error').hidden = false
       },
@@ -454,11 +513,16 @@ function wirePicker() {
     picker.value = ''
   })
   drop.addEventListener('dragover', (event) => {
+    if (![...event.dataTransfer.types].includes('Files')) return
     event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
     drop.dataset.over = ''
   })
-  drop.addEventListener('dragleave', () => delete drop.dataset.over)
+  drop.addEventListener('dragleave', (event) => {
+    if (!drop.contains(event.relatedTarget)) delete drop.dataset.over
+  })
   drop.addEventListener('drop', (event) => {
+    if (![...event.dataTransfer.types].includes('Files')) return
     event.preventDefault()
     delete drop.dataset.over
     if (event.dataTransfer) enqueue(event.dataTransfer.files)
